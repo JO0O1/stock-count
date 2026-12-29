@@ -237,6 +237,8 @@ $('kx').onclick=()=>$('kp').close();$('ko').onclick=()=>{if(!kv)return;const f=k
 
 // ================= 바코드
 let ac;function beep(ok){try{ac??=new AudioContext();ac.resume?.();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?1200:300;g.gain.value=.35;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+(ok?.12:.45))}catch{}try{navigator.vibrate?.(ok?80:[200,80,200])}catch{}}
+// LOT 9~11번째 글자 = 발행일(연·월·일, 36진수). 재고 파일의 가장 최근 발행일과 같거나 뒤면 새로 발행된 LOT으로 봄
+const fresh=l=>{const c=l.slice(8,11),[,m,d]=[...c].map(x=>parseInt(x,36));if(!LOT.test(l)||!(m>=1&&m<=12&&d>=1&&d<=31))return false;let x='';for(const k in lots){const e=k.slice(8,11);if(LOT.test(k)&&parseInt(e[1],36)<=12&&parseInt(e[2],36)<=31&&e>x)x=e}return!!x&&c>=x};
 const pick=raw=>{raw=String(raw).trim().toUpperCase();if(lots[raw])return raw;let l=(LOT.exec(raw)||[])[0];if(l&&!lots[l]&&lots[l.slice(1)])l=l.slice(1);return l};
 function hit(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
   const l=pick(raw);if(!l)return beep(0),['wa','LOT 바코드가 아닙니다','LOT 바코드를 찍으세요.'];
@@ -246,6 +248,7 @@ function hit(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
   send({[`l/${l}`]:{u:me.id,t:now(),i:it?it.id:'etc'},...(S.z?.[l]?{[`z/${l}`]:null}:{})},{a:'바코드',l});calc();beep(!!o);
   const t=here||it,s=t?.st,pg=s?.need?` ${s.got} / ${s.need}`:'';
   const fin=s?.need&&s.got>=s.need;
+  if(!o&&fresh(l))return['wa',fin?'확인 완료!':'새로 발행된 LOT입니다',(fin?'재고 갱신 전에 새로 발행된 LOT입니다. "찍기 종료"를 누르세요.':'저장했습니다. 재고를 갱신하면 전산에 나옵니다. 다음 박스를 찍으세요.')+pg];
   if(!o)return['bad',fin?'확인 완료!':'전산에 없는 LOT입니다',(fin?'전산에 없는 LOT입니다. 관리자에게 알리고 "찍기 종료"를 누르세요.':'저장했습니다. 관리자에게 알리고 다음 박스를 찍으세요.')+pg];
   if(here&&it!==here)return['wa','다른 품목 LOT입니다',`${it.p} 로 저장했습니다.`];
   if(here&&o.g&&s.need&&gst(o.g).over)return['wa','전산에 있는 LOT입니다','초과 LOT을 찾는 중입니다. 다른 박스를 찍으세요.'+pg];
@@ -332,7 +335,7 @@ async function upload(fs){
     const m0=merge(rows);dlg(`<h2>미리 조사한 결과를 남길까요?</h2><p>재고가 그대로인 <b>${m0.keep}개 품목은 조사 결과를 남기고</b>, 조사 후 재고가 변동된 <b>${m0.re}개 품목만 재조사</b>로 표시합니다.</p>`,[['조사 결과는 두고 재고만 갱신','p',async()=>{try{calc();const m=merge(rows),b=`s/${cur.sid}/`,c={...cur,rev:(cur.rev||0)+1},o={['stock/'+cur.sid]:JSON.stringify(rows),cur:c};if(mst)o.cfg=mst;for(const k in m.del)o[b+k]=m.del[k];await patch(o);page='admin';await load(c);draw(1);toast(`갱신했습니다. ${m.keep}개는 그대로, ${m.re}개는 재조사`,'ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['처음부터 새로 시작','r',()=>setTimeout(fresh,50)],['취소','',()=>{}]])
   }catch(e){$('fe').textContent=e.message}}
 // 관리자가 가서 바코드를 확인하거나 새로 붙일 박스
-function calls(){const L=[];for(const it of items){it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push([it,`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,cby(g)])});for(const l of EX[it.id]||[])L.push([it,`전산에 없는 LOT ${l}`,[S.l[l].u]]);for(const k of XR[it.id]||[])L.push([it,'바코드 훼손',[S.x[k].u]])}for(const l of EX.etc||[])L.push([{p:'품목 모름'},`전산에 없는 LOT ${l}`,[S.l[l].u]]);
+function calls(){const L=[];for(const it of items){it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push([it,`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,cby(g)])});for(const l of EX[it.id]||[])L.push([it,`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);for(const k of XR[it.id]||[])L.push([it,'바코드 훼손',[S.x[k].u]])}for(const l of EX.etc||[])L.push([{p:'품목 모름'},`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);
   return L.length?`<h3>바코드 확인·재발행 필요 ${L.length}건</h3><ul id="cl">${L.map(([i,t,u])=>`<li><i><b>${esc(i.p)}</b><br>${esc(t)}</i>${u.map(who).join(' ')}</li>`).join('')}</ul><p></p>`:''}
 // ===== 미리 센 것은 두고 재고만 새 파일로 바꾸기
 // 그대로인 묶음은 결과를 남기고, LOT이 나가거나 들어온 묶음만 수량을 지워 다시 세게 함
