@@ -71,11 +71,18 @@ label{display:block;font-weight:700;font-size:22px;margin:14px 0 6px}#pe{color:v
 /* 태블릿 */
 @media(min-width:700px){.fl{grid-template-columns:1fr 1fr}.tm{grid-template-columns:repeat(3,1fr)}.tm button{min-height:120px;font-size:32px}.w{max-width:1160px;padding:0 24px}.kinds{grid-template-columns:repeat(3,1fr)}.kinds button{min-height:136px;font-size:28px}#ls{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}#ls h3,#ls>p,#ls>.box.ok{grid-column:1/-1}.gs{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}#cam button{max-width:1112px}#fr{left:50%;right:auto;width:min(90%,820px);transform:translateX(-50%);top:26%;height:30%}dialog{width:min(560px,94vw)}#pl{grid-template-columns:1fr 1fr}#to{max-width:700px}}
 @media(max-height:560px) and (min-width:640px){#sr{min-height:0;padding:8px 16px}#kp .k button{min-height:46px}}
+/* 작은 휴대폰·크게 보기 */
+@media(max-width:345px){.fe{grid-template-columns:1fr}.fe button{min-height:56px}}
+#hd button,.k button{white-space:nowrap}#net{word-break:keep-all;line-height:1.2}
+#kp .b{position:sticky;bottom:-20px;margin:8px -20px -20px;padding:10px 20px 14px;background:#fff}
+@media(max-width:389px){#hd .w{gap:6px;padding-inline:10px}#hd button{padding:4px 9px;font-size:17px}#net{font-size:15px}dialog{padding:16px}#kp .b{bottom:-16px;margin:8px -16px -16px;padding:8px 16px 12px}.k button{padding:4px}.fe button{font-size:17px;padding:4px}.three button{font-size:16px;padding:0;letter-spacing:-.03em}}
+@media(max-height:740px) and (max-width:699px){#kt span:first-child{font-size:22px!important}#kv{min-height:56px;font-size:36px;margin:6px 0}.k{gap:6px}.k button{min-height:52px;font-size:25px}#kmw p{margin:4px 0}#km{min-height:46px;height:46px;padding:6px 12px}#kp .b button{min-height:54px}}
+@media(max-height:600px) and (max-width:699px){.k button{min-height:46px}#kv{min-height:48px;font-size:32px}}
 </style></head><body>
-<div id="hd"><div class="w"><button id="bk" hidden>← 뒤로</button><div id="net"></div><button id="hp">도움말</button><span id="me"></span></div></div>
+<div id="hd"><div class="w"><button id="bk" hidden>← 뒤로</button><div id="net" role="status"></div><button id="hp">도움말</button><span id="me"></span></div></div>
 <main class="w" id="m"></main>
 <div id="cam" hidden><button class="p full" id="cb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>바코드 찍기</button></div>
-<div id="sc" hidden><div id="vw"><video id="vd" playsinline muted autoplay></video><div id="fr"></div><div id="sm"></div></div><div id="sr"></div><div id="sb"><button id="s1">인식 안 됨</button><button id="s2">불 켜기</button><button id="s4" hidden>카메라 바꾸기</button><button id="s3" class="g">찍기 종료</button></div></div>
+<div id="sc" hidden><div id="vw"><video id="vd" playsinline muted autoplay></video><div id="fr"></div><div id="sm"></div></div><div id="sr" role="status" aria-live="assertive"></div><div id="sb"><button id="s1">인식 안 됨</button><button id="s2">불 켜기</button><button id="s4" hidden>카메라 바꾸기</button><button id="s3" class="g">찍기 종료</button></div></div>
 <div id="to" role="status" hidden></div><input type="file" id="ph" accept="image/*" capture="environment" hidden>
 <dialog id="kp"><b id="kt"></b><div id="kv"></div><div class="k" id="kk"></div><div id="kmw"><p class="mut">메모 (선택)</p><textarea id="km" rows="2" placeholder="예: 박스 파손"></textarea></div><div class="b"><button id="kx">취소</button><button id="ko" class="g">저장</button></div></dialog>
 <dialog id="ds"><div id="dt"></div><div id="db"></div></dialog>

@@ -3,7 +3,7 @@
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),num=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:2});
 const rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
 const LS={get(k){try{return JSON.parse(localStorage.getItem('jg:'+k))}catch{return null}},set(k,v){try{localStorage.setItem('jg:'+k,JSON.stringify(v));return true}catch{return false}},del(k){try{localStorage.removeItem('jg:'+k)}catch{}}};
-const COL=[['#c2185b','분홍'],['#1565c0','파랑'],['#2e7d32','초록'],['#d84315','주황'],['#6a1b9a','보라'],['#00707d','청록'],['#6d4c41','갈색'],['#b71c1c','빨강'],['#37474f','회색'],['#827717','올리브'],['#283593','남색'],['#ad5c00','황토']];
+const COL=[['#c2185b','분홍'],['#1565c0','파랑'],['#2e7d32','초록'],['#c2390b','주황'],['#6a1b9a','보라'],['#00707d','청록'],['#6d4c41','갈색'],['#b71c1c','빨강'],['#37474f','회색'],['#827717','올리브'],['#283593','남색'],['#ad5c00','황토']];
 const SB='스폿·부자재',KN=['원자재',SB,'블랭크','프레스품','프로품','완제품','부적합품'];
 const LOT=/[A-Z]?\d{8}[A-Z0-9]{3}\d{6}/,now=()=>Date.now();
 
