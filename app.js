@@ -114,7 +114,7 @@ function draw(f){
 }
 function home(){
   const on=Object.entries(U()).filter(([,u])=>now()-u.t<180000).map(([k])=>k),all=items.filter(i=>FIN(i.st.s)).length,bad=items.filter(i=>i.st.s==='scan').length,rn=items.reduce((a,i)=>a+i.run.length,0),rl=items.reduce((a,i)=>a+i.st.rl,0);
-  return`<div id="pp">같이 하는 사람 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>이제 고칠 수 없어요.</div>':''}<h1>무엇을 셀까요?</h1><div class="bar"><i style="width:${all/items.length*100}%"></i></div><p class="mut">${items.length}개 중 ${all}개 끝났어요</p>
+  return`<div id="pp">지금 들어와 있는 사람 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>이제 고칠 수 없어요.</div>':''}<h1>무엇을 셀까요?</h1><div class="bar"><i style="width:${all/items.length*100}%"></i></div><p class="mut">${items.length}개 중 ${all}개 끝났어요</p>
 ${bad?`<button class="r full" data-k="!">다른 박스 찾을 품목 ${bad}개</button>`:''}<div class="kinds">${KN.map(k=>{const a=items.filter(i=>i.k===k),d=a.filter(i=>FIN(i.st.s)).length;return a.length?`<button data-k="${k}" class="${d===a.length?'fin':''}">${k}<small>${d===a.length?'다 했어요':`${a.length-d}개 남음`}</small><span class="bar"><i style="width:${d/a.length*100}%"></i></span></button>`:''}).join('')}</div>${rn?`<button class="full rn" data-k="@">투입중 ${rn}개<small>${rl?`설비에 가서 확인하기 · ${rl}개 남음`:'다 봤어요'}</small></button>`:''}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`;
 }
 const mcs=i=>{const m={};i.run.forEach(o=>m[o.mc]=(m[o.mc]||0)+1);return Object.entries(m).map(([k,n])=>`${esc(k)} ${n}개`).join(', ')};
