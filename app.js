@@ -23,8 +23,8 @@ async function rq(p,opt){const c=new AbortController(),t=setTimeout(()=>c.abort(
 const getp=p=>conn.demo?Promise.resolve(p.split('/').reduce((a,k)=>a?.[k],LS.get('demo')||{})??null):rq(p);
 async function patch(o){if(conn.demo){const d=LS.get('demo')||{};for(const k in o)setAt(d,k,o[k]);LS.set('demo',d);return}await rq('',{method:'PATCH',body:JSON.stringify(o)})}
 // 화면에 먼저 반영하고, 보낼 것은 휴대폰에 쌓아 두었다가 차례로 보냄
-function send(o,log){
-  if(RO())return;
+function send(o,log,any){
+  if(RO()&&!any)return;
   const u={},b=`s/${cur.sid}/`;for(const k in o){u[b+k]=o[k];setAt(S,k,o[k])}
   if(log)u[`h/${cur.sid}/${now()}${rid(4)}`]={u:me.id,t:now(),...log};
   out.push(u);LS.set('out',{room:conn.room,out});flush();draw();
@@ -105,6 +105,7 @@ function draw(f){
   $('bk').hidden=!(page||open||kind);$('hp').hidden=page==='help';$('cam').hidden=!cur||!me||!!page||RO();
   if(!f&&ae&&M.contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)&&ae.value&&ae.id!=='q')return; // 쓰고 있는 글자를 지우지 않음
   if(page==='help')return void(M.innerHTML=help());
+  if(page==='fb'&&me&&cur){if(f||!M.querySelector('#fbf'))fbDraw();return}
   if(!conn||page==='admin'){if(f||!M.querySelector('[data-ad]'))admin();return} // 파일을 고르는 중에 화면이 바뀌지 않게
   if(!cur)return void(M.innerHTML=`<h1>아직 시작 전이에요</h1><p>담당자가 재고 파일을 올리면 자동으로 시작됩니다. 이 화면을 켜 두세요.</p><p><button data-p="admin">관리자</button></p>`);
   if(!me)return M.querySelector('.tm')&&!f?0:void(M.innerHTML=`<h1>이름을 누르세요</h1>${team().length?`<div class="tm">${team().map(([id,n])=>`<button data-u="${esc(id)}" style="--c:${color(mem(id))}">${esc(n)}<small>${esc(id)}</small></button>`).join('')}</div><p class="mut">사람마다 색깔이 정해져 있어요. 누가 셌는지 색깔로 보여요.</p>`:'<p class="tm">아직 명단이 없어요. 담당자에게 말해 주세요.</p>'}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`);
@@ -115,8 +116,8 @@ function draw(f){
 }
 function home(){
   const on=Object.entries(U()).filter(([,u])=>now()-u.t<180000).map(([k])=>k),all=items.filter(i=>FIN(i.st.s)).length,bad=items.filter(i=>i.st.s==='scan').length,rn=items.reduce((a,i)=>a+i.run.length,0),rl=items.reduce((a,i)=>a+i.st.rl,0),pt=items.filter(sw).length;
-  return`<div id="pp">지금 들어와 있는 사람 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>이제 고칠 수 없어요.</div>':''}<h1>무엇을 셀까요?</h1><div class="bar"><i style="width:${all/items.length*100}%"></i></div><p class="mut">${items.length}개 중 ${all}개 끝났어요</p>
-${bad?`<button class="r full" data-k="!">다른 박스 찾을 품목 ${bad}개</button>`:''}<div class="kinds">${KN.map(k=>{const a=items.filter(i=>i.k===k),d=a.filter(i=>FIN(i.st.s)).length;return a.length?`<button data-k="${k}" class="${d===a.length?'fin':''}">${k}<small>${d===a.length?'다 했어요':`${a.length-d}개 남음`}</small><span class="bar"><i style="width:${d/a.length*100}%"></i></span></button>`:''}).join('')}</div>${pt?`<button class="full rn" data-k="%">찍다가 만 품목 ${pt}개<small>안 찍은 박스가 있는지 확인하기</small></button>`:''}${rn?`<button class="full rn" data-k="@">투입중 ${rn}개<small>${rl?`설비에 가서 확인하기 · ${rl}개 남음`:'다 봤어요'}</small></button>`:''}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`;
+  return`<div id="pp">지금 들어와 있는 사람 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>이제 고칠 수 없어요.</div>'+(fbDone()?'<div class="box ok"><b>의견 고맙습니다.</b></div>':'<button class="p full" data-p="fb">써 보니 어땠나요?</button>'):''}<h1>무엇을 셀까요?</h1><div class="bar"><i style="width:${all/items.length*100}%"></i></div><p class="mut">${items.length}개 중 ${all}개 끝났어요</p>
+${bad?`<button class="r full" data-k="!">다른 박스 찾을 품목 ${bad}개</button>`:''}<div class="kinds">${KN.map(k=>{const a=items.filter(i=>i.k===k),d=a.filter(i=>FIN(i.st.s)).length;return a.length?`<button data-k="${k}" class="${d===a.length?'fin':''}">${k}<small>${d===a.length?'다 했어요':`${a.length-d}개 남음`}</small><span class="bar"><i style="width:${d/a.length*100}%"></i></span></button>`:''}).join('')}</div>${pt?`<button class="full rn" data-k="%">찍다가 만 품목 ${pt}개<small>안 찍은 박스가 있는지 확인하기</small></button>`:''}${rn?`<button class="full rn" data-k="@">투입중 ${rn}개<small>${rl?`설비에 가서 확인하기 · ${rl}개 남음`:'다 봤어요'}</small></button>`:''}<p style="margin-top:28px" class="ft"><button data-p="fb">의견 남기기</button> <button data-p="admin">관리자</button></p>`;
 }
 const mcs=i=>{const m={};i.run.forEach(o=>m[o.mc]=(m[o.mc]||0)+1);return Object.entries(m).map(([k,n])=>`${esc(k)} ${n}개`).join(', ')};
 const runRow=(o,t)=>{const a=rst(o),m=S.l?.[o.l]||S.z?.[o.l],e=ea(o.it),dis=RO()?' disabled':'';
@@ -145,6 +146,16 @@ ${xs.length?`<h3>컴퓨터에 없는 것</h3><ul>${xs.join('')}</ul>`:''}
 <p></p><button class="p full" data-next>${FIN(s.s)?'다음 품목 하기':'목록으로'}</button>`;
 }
 let dopen=false;document.addEventListener('toggle',e=>{if(e.target.tagName==='DETAILS')dopen=e.target.open},true);
+// 의견: 이름 없이 저장. 같은 기기에서 다시 내면 고쳐짐
+const FE=['쉬웠어요','보통이에요','어려웠어요'],FB=['바코드가 잘 안 찍혀요','글씨가 작아요','무엇을 눌러야 할지 모르겠어요','품번 찾기가 어려워요','느리거나 끊겨요','설명서가 어려워요'];
+let fb=null;const fbId=()=>{const o=LS.get('fb');if(o?.sid===cur.sid)return o.id;const id=rid(10);LS.set('fb',{sid:cur.sid,id});return id},fbDone=()=>{const o=LS.get('fb');return o?.sid===cur.sid&&S.f?.[o.id]};
+function fbDraw(){const old=fbDone();fb??=old?{e:old.e,b:[...(old.b||[])],w:old.w||''}:{e:null,b:[],w:''};const w=$('fw')?$('fw').value:fb.w;fb.w=w;
+  $('m').innerHTML=`<div id="fbf"><h1>써 보니 어땠나요?</h1><p>이름은 남지 않아요. 편하게 눌러 주세요.</p><div class="fe">${FE.map((t,i)=>`<button data-fe="${i}" aria-pressed="${fb.e===i}" class="${fb.e===i?'on':''}">${t}</button>`).join('')}</div>
+<h3>불편한 점을 모두 눌러 주세요</h3><div class="fl">${FB.map((t,i)=>`<button data-fb="${i}" aria-pressed="${fb.b.includes(i)}" class="${fb.b.includes(i)?'on':''}">${fb.b.includes(i)?'✓ ':''}${t}</button>`).join('')}</div>
+<h3>더 하고 싶은 말 (안 써도 돼요)</h3><textarea id="fw" rows="3" maxlength="500" placeholder="예: 이런 기능이 있으면 좋겠어요">${esc(w)}</textarea><p></p><button class="g full" data-fs>${old?'고쳐서 보내기':'보내기'}</button></div>`}
+function fbSend(){fb.w=$('fw').value.trim();if(fb.e===null&&!fb.b.length&&!fb.w)return toast('하나라도 눌러 주세요','bad');const id=fbId();document.activeElement?.blur();send({[`f/${id}`]:{e:fb.e??-1,b:fb.b.length?fb.b:null,w:fb.w}},null,true);fb=null;toast('고맙습니다. 의견을 보냈어요','ok');history.back()}
+const fbs=()=>Object.values(S.f||{});
+function fbAdmin(){const L=fbs();if(!L.length)return'';const n=f=>L.filter(f).length;return`<h3>직원 의견 ${L.length}명</h3><div class="box" id="fa">${FE.map((t,i)=>`${t} <b>${n(x=>x.e===i)}</b>`).join(' · ')}${FB.map((t,i)=>[t,n(x=>Object.values(x.b||{}).includes(i))]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).map(([t,c])=>`<br>${t} <b>${c}</b>`).join('')}</div><ul>${L.filter(x=>x.w).map(x=>`<li><i>${esc(x.w)}</i></li>`).join('')}</ul>`}
 const help=()=>`<h1>이렇게 하세요</h1>${['내 <b>이름</b>을 누르고 <b>비밀번호</b>를 써요.','세고 싶은 것을 눌러요. 예: <b>완제품</b>','<b>품번</b>을 눌러요. 박스 태그에 있는 품번과 같은 것이에요.','박스를 세요. 화면과 <b>같으면 초록 "네, 맞아요"</b>를 눌러요. 끝!','<b>다르면 빨간 "달라요"</b>를 누르고 진짜 개수를 써요. 그리고 저장을 눌러요.','<b>모자라면</b> 있는 박스의 바코드를 다 찍어요. 번호가 잘 보이면 없는 박스 번호를 골라도 돼요.','<b>더 많으면 관리자를 불러요.</b> 바코드가 없는 박스는 관리자가 바로 뽑아서 붙여 줘요.','<b>"끝!"</b>이 나오면 다음 품목을 해요.'].map((t,i)=>`<div class="step"><b>${i+1}</b><div>${t}</div></div>`).join('')}<div class="box wa"><b>투입중</b>은 기계에 걸려 있는 것이에요. 그 기계에 가서 있는지, 개수가 맞는지 보고 눌러요.</div><div class="box"><b>잘못 눌렀어요</b><br>괜찮아요. "고치기"나 "취소"를 누르면 돼요.</div><div class="box"><b>인터넷이 끊겼어요</b><br>그냥 계속 하세요. 휴대폰에 저장했다가 연결되면 보내요. 화면을 닫지만 마세요.</div><button class="p full" data-back>알겠어요</button>`;
 
 const go=(f)=>{f();dopen=false;draw();scrollTo(0,0)};
@@ -180,7 +191,8 @@ function askCount(it,g){const u=ut(it,g.q),x=gst(g),oth=cby(g).filter(k=>k!==me.
   if(oth.length&&x.c)dlg(`<h2>${oth.map(who).join(' ')} 님이 이미 ${x.c}${u}라고 썼어요</h2><p>다른 자리에 있는 박스를 더 찾았으면 "더하기"를 누르세요.</p>`,[['내가 찾은 것 더하기','g',()=>f('add')],['처음부터 다시 쓰기','',()=>f()]]);else f()}
 $('m').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset,it=byId[open],G=()=>it.g[b.closest('[data-g]').dataset.g];
-  if(d.p)nav({page:d.p});else if(d.back!==undefined)history.back();else if(d.u)login(d.u);
+  if(d.fe!==undefined){fb.e=+d.fe;fbDraw()}else if(d.fb!==undefined){const i=+d.fb;fb.b=fb.b.includes(i)?fb.b.filter(x=>x!==i):[...fb.b,i];fbDraw()}else if(d.fs!==undefined)fbSend();
+  else if(d.p)nav({page:d.p});else if(d.back!==undefined)history.back();else if(d.u)login(d.u);
   else if(d.k)nav({kind:d.k});else if(d.i)nav({kind,open:d.i});
   else if(d.ry||d.rn||d.rq||d.rx){if(RO())return;const l=d.ry||d.rn||d.rq||d.rx,o=lots[l],i=o.it.id,ok=n=>{send({[`l/${l}`]:{u:me.id,t:now(),i,v:1,...(n==null?{}:{q:n})},[`z/${l}`]:null},{a:n==null?'투입중 맞음':'투입중 개수 다름',l,...(n==null?{}:{n})});toast('저장했어요','ok')},no=()=>{send({[`z/${l}`]:{u:me.id,t:now(),i},[`l/${l}`]:null},{a:'투입중 없음',l});toast('없음으로 저장했어요','ok')};
     if(d.ry)ok();else if(d.rn)no();else if(d.rx)send({[`l/${l}`]:null,[`z/${l}`]:null},{a:'투입중 확인 취소',l});else pad('진짜로 몇 개 있어요?',`${o.mc} · 컴퓨터에는 ${num(o.q)}${ea(o.it)}`,n=>n===0?no():ok(n))}
@@ -274,14 +286,14 @@ async function admin(){
   M.innerHTML=`<h1 data-ad>관리자</h1><button id="rf">새로 보기</button>${cur?`<p>${esc(cur.name)} · ${items.length}개 중 ${items.filter(i=>FIN(i.st.s)).length}개 끝남${cur.end?' · <b>마감됨</b>':''}</p>
 <div class="box">다른 박스 더 찾을 품목 <b>${items.filter(i=>i.st.s==='scan').length}</b><br>실물 없음 <b>${n('실물 없음')}</b> · 전산 없음 <b>${n('전산 없음')}</b> · 태그 못 읽음 <b>${n('태그 못 읽음')}</b> · 수량 다름 <b>${n('수량 다름')}</b><br>투입중 확인 남음 <b>${items.reduce((a,i)=>a+i.st.rl,0)}</b> · 투입중인데 없음 <b>${n('투입중인데 없음')}</b> · 투입중 수량 다름 <b>${n('투입중 수량 다름')}</b></div>
 ${calls()}<button class="g full" id="xl">결과 엑셀 받기</button><p></p><button class="full" id="en">${cur.end?'다시 열기':'재고조사 마감하기'}</button>
-<h3>사람별</h3><div class="sc"><table class="adm"><tr><th>이름</th><th>센 묶음</th><th>확인한 LOT</th><th>마지막 접속</th></tr>${Object.keys(U()).map(u=>`<tr><td>${who(u)}</td><td>${per[u]?.g||0}</td><td>${per[u]?.l||0}</td><td>${U()[u].t?new Date(U()[u].t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'나감'}</td></tr>`).join('')}</table></div>`:''}
+${fbAdmin()}<h3>사람별</h3><div class="sc"><table class="adm"><tr><th>이름</th><th>센 묶음</th><th>확인한 LOT</th><th>마지막 접속</th></tr>${Object.keys(U()).map(u=>`<tr><td>${who(u)}</td><td>${per[u]?.g||0}</td><td>${per[u]?.l||0}</td><td>${U()[u].t?new Date(U()[u].t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'나감'}</td></tr>`).join('')}</table></div>`:''}
 ${conn.demo?'':'<h3>직원 비밀번호</h3><p>처음에는 1234예요.</p><button id="cw">비밀번호 바꾸기</button>'}<h3>쓰는 사람 명단</h3><p>한 줄에 한 명씩 "M_02 홍길동"처럼 쓰세요.</p><textarea id="tu" rows="9">${esc(team().map(x=>x.join(' ')).join('\n'))}</textarea><p></p><button id="ts">명단 저장</button><h3>새 재고조사 시작</h3><p>현재고조회 엑셀을 고르세요. 처음에는 품목기준.json도 같이 고르세요.</p><input type="file" id="f" multiple accept=".xlsx,.xls,.json"><p id="fe" class="mut">${cfg.mst?'품목기준이 들어 있습니다.':'품목기준이 아직 없습니다.'}</p>
 ${conn.demo?'':`<h3>직원에게 보낼 주소</h3><div id="qr"></div><p style="overflow-wrap:anywhere" class="mut">${esc(linkOf(conn))}</p><button id="cp">주소 복사</button><p class="mut">이 주소를 아는 사람은 재고를 볼 수 있으니 직원에게만 보내세요.</p>`}`;
   if(!conn.demo&&window.qrcode){const q=qrcode(0,'M');q.addData(linkOf(conn));q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:4,scalable:true});$('cp').onclick=()=>navigator.clipboard.writeText(linkOf(conn)).then(()=>toast('복사했어요','ok'),()=>toast('주소를 길게 눌러 복사해 주세요','bad'))}
   if($('cw'))$('cw').onclick=()=>dlg('<h2>새 직원 비밀번호</h2><input class="big" id="np" inputmode="numeric" autocomplete="off" maxlength="12">',[['저장','g',async()=>{const v=$('np').value.trim();if(v.length<4)return toast('4자리 이상 써 주세요','bad');try{const h=await sha(v);await patch({'cfg/pw':h});cfg.pw=h;toast('바꿨습니다','ok')}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]]);
   $('ts').onclick=async()=>{const a=$('tu').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=/^(\w+)\s+(.+)$/.exec(l);return m&&[m[1],m[2].trim()]});if(!a.length||a.includes(null)||new Set(a.map(x=>x&&x[0])).size!==a.length)return toast('아이디와 이름을 다시 확인해 주세요. 같은 아이디는 두 번 쓸 수 없어요','bad');try{await patch({'cfg/users':a});cfg.users=a;setMe();$('tu').blur();toast('명단을 저장했습니다','ok')}catch{toast('저장하지 못했습니다','bad')}};
   $('rf').onclick=()=>draw(1);$('f').onchange=e=>upload([...e.target.files]);
-  if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없습니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};await patch({cur:c});cur=c;draw(1)}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
+  if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없고, 첫 화면에 의견 남기기가 크게 나옵니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};await patch({cur:c});cur=c;draw(1)}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
 }
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('jaego'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 function parse(ab){
@@ -313,6 +325,7 @@ async function result(){
   add('투입중',[['투입 설비','종류','PART-NO','품명','LOT-NO','전산 수량','실물 수량','확인 결과','확인한 사람','전산 창고','입고일'],...items.flatMap(i=>i.run.map(o=>{const a=rst(o),m=S.l?.[o.l]||S.z?.[o.l];return[o.mc,i.k,i.p,i.nm,o.l,o.q,a==='y'?o.q:a==='q'?S.l[o.l].q:a==='n'?0:'',RL[a],m?nm(m.u):'',o.wh,o.dt]})).sort((a,b)=>a[0].localeCompare(b[0],'ko')||a[2].localeCompare(b[2]))],[20,12,30,32,22,10,10,16,12,22,12]);
   add('LOT별',[['종류','PART-NO','LOT-NO','전산 수량','실물 수량','확인 방법','투입 설비','전산 창고','입고일','찍은 사람'],...items.flatMap(i=>i.lots.map(o=>{const m=S.l?.[o.l],X2=o.g?gst(o.g):{},x=X2.s==='no'&&gone(i,o.g).includes(o)?'gone':X2.over&&i.st.got>=i.st.need?'over':X2.pick?'ok':X2.s||'';return[i.k,i.p,o.l,o.q,o.mc?({y:o.q,q:m?.q,n:0})[rst(o)]??'':m?m.q??o.q:x==='ok'||x==='over'?o.q:x==='gone'?0:'',o.mc?'투입중 '+RL[rst(o)]:m?'바코드':x==='ok'||x==='over'?'개수로 확인':x==='gone'?(S.z?.[o.l]?'실물 없음(번호로 고름)':'실물 없음'):'미확인',o.mc,o.wh,o.dt,m||o.mc&&S.z?.[o.l]?nm((m||S.z[o.l]).u):'']}))],[10,30,22,10,10,12,16,22,12,12]);
   add('기록',[['시각','이름','한 일','PART-NO','수량 묶음','입력값','LOT-NO','메모'],...Object.values(H).sort((a,b)=>a.t-b.t).map(h=>[new Date(h.t).toLocaleString('ko-KR'),nm(h.u),h.a,byId[h.i]?.p||lots[h.l]?.it.p||'',h.q??'',h.n??'',h.l||'',h.w||''])],[22,12,14,30,10,8,22,40]);
+  if(fbs().length)add('의견',[['쓰기 어땠나요','불편한 점','하고 싶은 말'],...fbs().map(x=>[FE[x.e]||'',Object.values(x.b||{}).map(i=>FB[i]).join(', '),x.w||''])],[14,60,60]);
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})]));a.download=`재고조사 결과_${cur.name.replace(/[:\/]/g,'.')}.xlsx`;document.body.append(a);a.click();a.remove()}
 
 // ================= 시작
