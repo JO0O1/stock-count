@@ -1,0 +1,304 @@
+'use strict';
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),num=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:2});
+const rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
+const LS={get(k){try{return JSON.parse(localStorage.getItem('jg:'+k))}catch{return null}},set(k,v){try{localStorage.setItem('jg:'+k,JSON.stringify(v));return true}catch{return false}},del(k){try{localStorage.removeItem('jg:'+k)}catch{}}};
+const COL=[['#c2185b','분홍'],['#1565c0','파랑'],['#2e7d32','초록'],['#d84315','주황'],['#6a1b9a','보라'],['#00707d','청록'],['#6d4c41','갈색'],['#b71c1c','빨강'],['#37474f','회색'],['#827717','올리브'],['#283593','남색'],['#ad5c00','황토']];
+const SB='스폿·부자재',KN=['원자재',SB,'블랭크','프레스품','프로품','완제품','부적합품'];
+const LOT=/[A-Z]?\d{8}[A-Z0-9]{3}\d{6}/,now=()=>Date.now();
+
+// ================= 접속 정보: 주소 # 뒤에 들어 있음 (데이터베이스 주소와 방 열쇠)
+let conn=null;
+function readHash(){const h=location.hash.slice(1);if(h==='demo'||window.DEMO)return{demo:1,room:'demo'};if(h){try{const [d,r]=atob(h.replace(/-/g,'+').replace(/_/g,'/')).split('|');if(/^https:\/\/[\w.-]+\.(firebasedatabase\.app|firebaseio\.com)$/.test(d)||/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(d))return{db:d,room:r}}catch{}}return LS.get('conn')}
+// 콘솔 주소나 데이터베이스 이름만 넣어도 지역별 주소를 차례로 찾아봄
+function dbs(v){v=v.trim();const u=/^(https:\/\/[\w.-]+\.(?:firebasedatabase\.app|firebaseio\.com)|http:\/\/localhost:\d+)/.exec(v);if(u)return[u[1]];const n=(/\/database\/([\w-]+)/.exec(v)||/^([\w-]{4,})$/.exec(v)||[])[1];return n?[`https://${n}.asia-southeast1.firebasedatabase.app`,`https://${n}.firebaseio.com`,`https://${n}.europe-west1.firebasedatabase.app`]:[]}
+const mkHash=c=>btoa(c.db+'|'+c.room).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const linkOf=c=>location.origin+location.pathname+'#'+mkHash(c);
+
+// ================= 서버: 파이어베이스 실시간 데이터베이스 (REST)
+let S={},live=false,out=[],stream=null,sentAt=0,cur=null,stock=null,cfg={};
+const url=p=>`${conn.db}/r/${conn.room}${p?'/'+p:''}.json`;
+function setAt(o,path,v){const k=path.split('/').filter(Boolean),l=k.pop();if(l===undefined)return v||{};let x=o;for(const y of k){if(typeof x[y]!=='object'||!x[y]){if(v===null)return o;x[y]={}}x=x[y]}if(v===null||v===undefined)delete x[l];else x[l]=v;return o}
+async function rq(p,opt){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{const r=await fetch(url(p),{...opt,signal:c.signal,cache:'no-store'});if(!r.ok)throw Object.assign(Error('http '+r.status),{status:r.status});return await r.json()}finally{clearTimeout(t)}}
+const getp=p=>conn.demo?Promise.resolve(p.split('/').reduce((a,k)=>a?.[k],LS.get('demo')||{})??null):rq(p);
+async function patch(o){if(conn.demo){const d=LS.get('demo')||{};for(const k in o)setAt(d,k,o[k]);LS.set('demo',d);return}await rq('',{method:'PATCH',body:JSON.stringify(o)})}
+// 화면에 먼저 반영하고, 보낼 것은 휴대폰에 쌓아 두었다가 차례로 보냄
+function send(o,log){
+  if(RO())return;
+  const u={},b=`s/${cur.sid}/`;for(const k in o){u[b+k]=o[k];setAt(S,k,o[k])}
+  if(log)u[`h/${cur.sid}/${now()}${rid(4)}`]={u:me.id,t:now(),...log};
+  out.push(u);LS.set('out',{room:conn.room,out});flush();draw();
+}
+let busy=false,rt;
+async function flush(){
+  if(busy||!conn)return;busy=true;clearTimeout(rt);
+  try{while(out.length){await patch(out[0]);out.shift();LS.set('out',{room:conn.room,out});net()}}
+  catch(e){if(e.status===400){out.shift();LS.set('out',{room:conn.room,out})}rt=setTimeout(flush,4000);live=e.status?live:false}
+  busy=false;net();
+}
+function listen(){
+  stream?.close();stream=null;if(!cur)return;if(conn.demo){getp('s/'+cur.sid).then(x=>{S=x||{};live=true;draw()});return}
+  const es=stream=new EventSource(url('s/'+cur.sid));
+  const on=(e,merge)=>{const {path,data}=JSON.parse(e.data);live=true;if(merge)for(const k in data)S=setAt(S,path+'/'+k,data[k]);else S=setAt(S,path,data);
+    for(const u of out)for(const k in u){const b=`s/${cur.sid}/`;if(k.startsWith(b))setAt(S,k.slice(b.length),u[k])}LS.set('S',{sid:cur.sid,S});later()};
+  es.addEventListener('put',e=>on(e));es.addEventListener('patch',e=>on(e,1));es.onopen=()=>{live=true;net();flush()};es.onerror=()=>{live=false;net();if(es.readyState===2)setTimeout(()=>stream===es&&listen(),4000)};
+}
+let ct;async function watch(){ // 새 조사가 시작됐는지 확인
+  clearTimeout(ct);try{const c=await getp('cur');if(!live&&c&&cur?.sid===c.sid&&!stream)listen();if(c&&c.sid!==cur?.sid)await load(c);else if(c&&cur){if(!!c.end!==!!cur.end){cur=c;draw()}const g=await getp('cfg');if(g&&JSON.stringify([g.users,g.pw])!==JSON.stringify([cfg.users,cfg.pw])){cfg.users=g.users;cfg.pw=g.pw;setMe();LS.set('base',{room:conn.room,cur,cfg,stock});draw(1)}}else if(!c&&!cur)draw()}catch{}ct=setTimeout(watch,cur?25000:6000)}
+async function load(c){const [s,g]=await Promise.all([getp('stock/'+c.sid),getp('cfg')]);if(!s)return;cur=c;cfg=g||{};stock=JSON.parse(s);S={};open=null;kind=null;setMe();build(stock);LS.set('base',{room:conn.room,cur,cfg,stock});out=out.filter(u=>Object.keys(u).some(k=>k.includes(c.sid)));if(me)hello();listen();draw()}
+addEventListener('online',()=>{listen();flush()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&conn){if(!conn.demo&&cur)listen();flush();watch();if(me&&cur)hello()}});
+function net(){const n=$('net');n.className=live||!cur?'':'off';n.textContent=!cur?'':out.length?(live?'보내는 중':`인터넷 끊김. ${out.length}건은 휴대폰에 저장됨`):live?(conn.demo?'연습용':'저장됨'):'인터넷 연결 중'}
+
+// ================= 사람
+// 명단(cfg.users = [[아이디,이름],...])에 있는 사람만 들어올 수 있음. 색은 명단 순서로 정해져 겹치지 않음
+const team=()=>cfg.users||[],mem=id=>{const i=team().findIndex(x=>x[0]===id);return i<0?null:{id,n:team()[i][1],c:i%COL.length}};
+let me=null;const setMe=()=>{me=mem(LS.get('me'))};
+const RO=()=>!!cur?.end;
+const U=()=>S.u||{},user=id=>mem(id)||U()[id]||null,color=u=>COL[(u?.c??8)%COL.length][0];
+const who=id=>{const u=user(id);return u?`<span class="who" style="background:${color(u)}">${esc(u.n)}</span>`:''};
+function hello(){if(!me||!cur||RO())return;send({[`u/${me.id}`]:{n:me.n,c:me.c,t:now(),i:open||''}})}
+setInterval(()=>{if(me&&cur&&!document.hidden&&U()[me.id])hello()},60000);
+
+// ================= 재고 목록. 행=[품번,품명,LOT,수량,공정,창고,입고일,투입설비]
+let items=[],byId={},lots={};
+const pre=l=>(/^[A-Z]?(\d{8})/.exec(l)||[])[1];
+function build(rows){
+  const mst=cfg.mst||{},fw=new Set(rows.filter(r=>/완제품/.test(r[5])).map(r=>r[0]));
+  const MS={};for(const [p,v] of mst.list||[])MS[p]=v;
+  const kd=(p,nm,pr,wh)=>{if(/부적합/.test(wh))return'부적합품';if(/ COI?L?$/.test(p))return'원자재';if(pr==='블랭크')return'블랭크';if(!pr)return SB;
+    const semi=/ PJ(-|$)/.test(p)?SB:pr==='PRO'?'프로품':'프레스품';if(MS[p]!==undefined)return MS[p]?'완제품':semi;if(/ PJ(-|$)/.test(p))return semi;return pr==='용접'||fw.has(p)?'완제품':semi};
+  items=[];byId={};lots={};
+  for(const r of rows){const [p,nm,l,q,pr,wh,dt,mc]=r,k=kd(p,nm,pr,wh);
+    const id=(pre(l)||'p'+[...p].map(c=>/[A-Za-z0-9]/.test(c)?c:'_'+c.charCodeAt().toString(36)).join(''))+(k==='부적합품'?'Q':'');
+    let it=byId[id];if(!it){it=byId[id]={id,p,nm,k,g:{},run:[],lots:[]};items.push(it)}
+    const o={l,q,wh,dt,mc,it};lots[l]=o;it.lots.push(o);
+    if(mc)it.run.push(o);else{const g=it.g[q]??={k:id+'_'+String(q).replace('.','-'),q,lots:[]};o.g=g;g.lots.push(o)}}
+  items.sort((a,b)=>a.p.localeCompare(b.p,'ko'));for(const i of items){i.gs=Object.values(i.g).sort((a,b)=>b.lots.length-a.lots.length||b.q-a.q)}
+}
+const unit=(it,q)=>{if(it.k==='원자재')return'코일';if(it.k==='블랭크')return'빠레트';if(it.k===SB&&!/ PJ(-|$)/.test(it.p))return'박스';const e=(cfg.mst?.box||[]).find(x=>x[0]===it.p);const m=e?.[1];return m===undefined||m<0&&q<=-m?'개 용기':q>Math.abs(m)?'빠레트':'박스'};
+const ut=(it,q)=>unit(it,q).replace('개 용기','통'),ea=it=>it.k==='원자재'?'kg':'개';
+// ================= 상태. S.c[수량묶음][사람]={n,t}  S.l[LOT]={u,t,i,q}  S.x[id]={i,u,t} 못 읽는 태그  S.m[품목][id]={u,t,w}
+const seen=l=>!!S.l?.[l],cnt=g=>{const c=S.c?.[g.k];return c?Object.values(c).reduce((a,x)=>a+(x.n||0),0):null},cby=g=>Object.keys(S.c?.[g.k]||{});
+let EX={},XR={};
+function calc(){EX={};XR={};for(const l in S.l||{})if(!lots[l])(EX[S.l[l].i]??=[]).push(l);for(const k in S.x||{})(XR[S.x[k].i]??=[]).push(k);for(const i of items)i.st=stat(i)}
+// 모자란 묶음: 있는 것을 다 찍거나, 없는 LOT을 골라내면 끝. 많은 묶음: 컴퓨터에 없는(더 있는) 박스만 찾아내면 끝.
+function gst(g){const n=g.lots.length,c=cnt(g),ok=g.lots.filter(o=>seen(o.l)).length,z=g.lots.filter(o=>S.z?.[o.l]&&!seen(o.l)).length,s=ok===n&&(c===null||c<=n)||c===n?'ok':c===null?(ok?'part':'todo'):'no';return{n,c,ok,z,s,over:s==='no'&&c>n?c-n:0,pick:s==='no'&&c<n&&z===n-c}}
+function stat(it){const G=it.gs.map(gst),ex=(EX[it.id]||[]).length+(XR[it.id]||[]).length,no=G.filter(x=>x.s==='no'),sh=no.filter(x=>x.c<x.n&&!x.pick),need=sh.reduce((a,x)=>a+x.c,0)+no.reduce((a,x)=>a+x.over,0),got=Math.min(need,sh.reduce((a,x)=>a+Math.min(x.ok,x.c),0)+ex);
+  const s=!G.length?(ex?'done':'run'):G.every(x=>x.s==='todo')&&!ex?'todo':got<need?'scan':G.some(x=>x.s==='todo'||x.s==='part')?'part':no.length||ex?'done':'ok';
+  const by=new Set();it.gs.forEach(g=>cby(g).forEach(u=>by.add(u)));it.lots.forEach(o=>seen(o.l)?by.add(S.l[o.l].u):S.z?.[o.l]&&by.add(S.z[o.l].u));
+  return{s,G,ex,need,got,by:[...by]}}
+// 실물에 없다고 확정된 LOT
+const gone=(it,g)=>{const x=gst(g);return x.s!=='no'||x.c>=x.n?[]:x.pick?g.lots.filter(o=>S.z?.[o.l]&&!seen(o.l)):it.st.got>=it.st.need?g.lots.filter(o=>!seen(o.l)):[]};
+const FIN=s=>s==='ok'||s==='done'||s==='run',SL={todo:'아직 안 셌어요',ok:'맞아요',part:'세는 중',scan:'다른 박스를 찾아야 해요',done:'다른 것 확인 끝',run:'투입중'};
+const online=id=>Object.entries(U()).filter(([k,u])=>k!==me?.id&&u.i===id&&now()-u.t<180000).map(([k])=>k);
+
+// ================= 화면
+let kind=null,open=null,page='',flt='',dr;const later=()=>{clearTimeout(dr);dr=setTimeout(draw,120)};
+function draw(f){
+  net();const M=$('m'),keepY=scrollY,ae=document.activeElement;
+  $('me').innerHTML=me&&cur?`<button class="me" data-out style="background:${color(user(me.id)||me)}">${esc(me.n)}</button>`:'';
+  $('bk').hidden=!(page||open||kind);$('hp').hidden=page==='help';$('cam').hidden=!cur||!me||!!page||RO();
+  if(!f&&ae&&M.contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)&&ae.value&&ae.id!=='q')return; // 쓰고 있는 글자를 지우지 않음
+  if(page==='help')return void(M.innerHTML=help());
+  if(!conn||page==='admin'){if(f||!M.querySelector('[data-ad]'))admin();return} // 파일을 고르는 중에 화면이 바뀌지 않게
+  if(!cur)return void(M.innerHTML=`<h1>아직 시작 전이에요</h1><p>담당자가 재고 파일을 올리면 자동으로 시작됩니다. 이 화면을 켜 두세요.</p><p><button data-p="admin">관리자</button></p>`);
+  if(!me)return M.querySelector('.tm')&&!f?0:void(M.innerHTML=`<h1>이름을 누르세요</h1>${team().length?`<div class="tm">${team().map(([id,n])=>`<button data-u="${esc(id)}" style="--c:${color(mem(id))}">${esc(n)}<small>${esc(id)}</small></button>`).join('')}</div><p class="mut">사람마다 색깔이 정해져 있어요. 누가 셌는지 색깔로 보여요.</p>`:'<p class="tm">아직 명단이 없어요. 담당자에게 말해 주세요.</p>'}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`);
+  calc();const it=byId[open];
+  if(it)M.innerHTML=item(it);else if(kind){if(ae?.id==='q'){$('ls').innerHTML=list();return}M.innerHTML=`<h1>${kind==='!'?'다른 박스 찾을 품목':kind==='@'?'투입중 (설비별)':kind}</h1><input class="big" id="q" type="search" autocomplete="off" placeholder="품번 숫자로 찾기" value="${esc(flt)}"><div id="ls">${list()}</div>`}
+  else M.innerHTML=home();
+  scrollTo(0,keepY);
+}
+function home(){
+  const on=Object.entries(U()).filter(([,u])=>now()-u.t<180000).map(([k])=>k),all=items.filter(i=>FIN(i.st.s)).length,bad=items.filter(i=>i.st.s==='scan').length,rn=items.reduce((a,i)=>a+i.run.length,0);
+  return`<div id="pp">같이 하는 사람 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>이제 고칠 수 없어요.</div>':''}<h1>무엇을 셀까요?</h1><div class="bar"><i style="width:${all/items.length*100}%"></i></div><p class="mut">${items.length}개 중 ${all}개 끝났어요</p>
+${bad?`<button class="r full" data-k="!">다른 박스 찾을 품목 ${bad}개</button>`:''}<div class="kinds">${KN.map(k=>{const a=items.filter(i=>i.k===k),d=a.filter(i=>FIN(i.st.s)).length;return a.length?`<button data-k="${k}" class="${d===a.length?'fin':''}">${k}<small>${d===a.length?'다 했어요':`${a.length-d}개 남음`}</small><span class="bar"><i style="width:${d/a.length*100}%"></i></span></button>`:''}).join('')}</div>${rn?`<button class="full rn" data-k="@">투입중 ${rn}개<small>어느 설비에 있는지 보기</small></button>`:''}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`;
+}
+const mcs=i=>{const m={};i.run.forEach(o=>m[o.mc]=(m[o.mc]||0)+1);return Object.entries(m).map(([k,n])=>`${esc(k)} ${n}개`).join(', ')};
+function runs(){const f=flt.trim().toUpperCase().replace(/[\s-]/g,''),m={};for(const i of items)for(const o of i.run)if(!f||(i.p+i.nm+o.mc).toUpperCase().replace(/[\s-]/g,'').includes(f))(m[o.mc]??=[]).push(o);
+  return Object.keys(m).sort((a,b)=>a.localeCompare(b,'ko')).map(k=>`<div class="box wa mc"><b>${esc(k)}</b> <span class="st">${m[k].length}개</span><ul>${m[k].map(o=>`<li><i><b>${esc(o.it.p)}</b><br>${num(o.q)}${ea(o.it)} · ${esc(o.l)}</i></li>`).join('')}</ul></div>`).join('')||'<p>찾는 것이 없어요.</p>'}
+function list(){
+  if(kind==='@')return runs();
+  const f=flt.trim().toUpperCase().replace(/[\s-]/g,'');let a=kind==='!'?items.filter(i=>i.st.s==='scan'):items.filter(i=>i.k===kind);if(f)a=a.filter(i=>(i.p+i.nm).toUpperCase().replace(/[\s-]/g,'').includes(f));
+  const c=i=>{const o=online(i.id),t=i.gs.map(g=>`${num(g.q)}${ea(i)} × ${g.lots.length}`);return`<button class="it ${i.st.s}" data-i="${i.id}"><b>${esc(i.p)}</b><span>${t.slice(0,3).join(', ')}${t.length>3?` 외 ${t.length-3}가지`:''}${i.run.length?`${t.length?', ':''}투입중: ${mcs(i)}`:''}</span><br><span class="st">${SL[i.st.s]}${i.st.s==='scan'?` ${i.st.got}/${i.st.need}`:''}</span> ${i.st.by.map(who).join(' ')}${o.length?` <span class="st">지금 보는 사람</span> ${o.map(who).join(' ')}`:''}</button>`};
+  const L=a.filter(i=>!FIN(i.st.s)),D=a.filter(i=>FIN(i.st.s));return(L.length?`<h3>남은 것 ${L.length}개</h3>${L.map(c).join('')}`:a.length?'<div class="box ok"><b>여기는 다 했어요!</b></div>':'<p>찾는 품목이 없어요.</p>')+(D.length?`<h3>끝난 것 ${D.length}개</h3>${D.map(c).join('')}`:'')}
+function item(it){
+  const s=it.st,ro=RO()?' disabled':'',o=online(it.id),memo=Object.entries(S.m?.[it.id]||{}).sort((a,b)=>a[1].t-b[1].t);
+  const q=(g,n)=>{const x=s.G[n],u=ut(it,g.q),by=cby(g),one=x.n===1;
+    return`<div class="q ${x.s}" data-g="${esc(g.q)}"><b>${num(g.q)}${ea(it)}짜리 ${x.n}${u}</b>${x.s==='ok'&&x.c===null?'':x.c===null?`<span>${x.ok?`바코드 ${x.ok}개 찍음. `:''}${one?'있나요?':`실물도 ${x.n}${u} 맞나요?`}</span>`:`<span class="st">${x.s==='ok'?'맞아요':`실물 ${x.c}${u} (${x.c>x.n?`${x.c-x.n}${u} 많음`:`${x.n-x.c}${u} 모자람`})`}</span> ${by.map(b=>who(b)+(by.length>1?` ${S.c[g.k][b].n}`:'')).join(' ')}`}
+${x.s==='ok'&&x.c===null?`<span class="st">바코드로 다 확인했어요</span>`:x.c===null?`<div class="two"><button class="g" data-y${ro}>${one?'있어요':'네, 맞아요'}</button><button class="r" data-n${ro}>${one?'없어요':'달라요'}</button></div>`:`<div class="two"><button data-n${ro}>고치기</button><button data-z${ro}>지우고 다시</button></div>${x.s!=='no'?'':x.c<x.n?`${gone(it,g).map(o=>`<div class="ms">없는 박스: <b>${esc(o.l)}</b> ${S.z?.[o.l]?who(S.z[o.l].u):''}</div>`).join('')}${x.c?`<button class="full pk" data-pk${ro}>${x.pick?'없는 박스 다시 고르기':'없는 박스 번호 고르기'}</button>`:''}`:s.got<s.need?`<button class="full pk" data-wr${ro}>더 있는 박스 번호 쓰기</button>`:''}`}</div>`};
+  const L=o=>{const m=S.l?.[o.l];return`<li class="${m?'y':''}"><i>${m?'✓ ':''}${esc(o.l)}<br><span class="mut">${m?.q!=null&&m.q!==o.q?`${num(o.q)} → 실물 ${num(m.q)}${ea(it)}`:num(o.q)+ea(it)}</span></i>${m?who(m.u):''}${ro?'':`<button data-qty="${esc(o.l)}">수량 다름</button>${m?`<button data-un="${esc(o.l)}">취소</button>`:''}`}</li>`};
+  const xs=[...(EX[it.id]||[]).map(l=>`<li class="x"><i>${esc(l)}</i>${who(S.l[l].u)}${ro?'':`<button data-un="${esc(l)}">취소</button>`}</li>`),...(XR[it.id]||[]).map(k=>`<li class="x"><i>바코드를 못 읽는 박스</i>${who(S.x[k].u)}${ro?'':`<button data-ux="${k}">취소</button>`}</li>`)];
+  return`${o.length?`<div class="box wa">${o.map(who).join(' ')} 님도 지금 이 품목을 보고 있어요.</div>`:''}<h2>${esc(it.p)}</h2><p class="mut">${esc(it.nm)}</p>
+${s.s==='scan'?`<div class="box bad"><b>어느 박스가 다른지 찾아 주세요.</b><br>${s.G.some(x=>x.s==='no'&&x.c<x.n&&!x.pick)?'<b>모자란 칸:</b> 있는 박스를 다 찍거나, 없는 박스 번호를 골라요.<br>':''}${s.G.some(x=>x.over)?'<b>더 많은 칸:</b> 더 있는 박스만 찾아서 찍어요. 빨간색이 나오면 찾은 거예요.<br>':''}${s.need}개 중 ${s.got}개 찾았어요.<div class="bar" style="margin:10px 0"><i style="width:${s.need?s.got/s.need*100:0}%"></i></div></div>`:s.s==='done'?`<div class="box ok"><b>확인이 끝났어요.</b><br>다른 내용은 저장됐어요.</div>`:s.s==='ok'?`<div class="box ok"><b>다 맞아요. 끝!</b></div>`:''}
+<div class="gs">${it.gs.map(q).join('')}</div>${it.gs.length>1&&s.s==='todo'&&!ro?`<button class="g full" data-all>전부 다 맞아요</button>`:''}
+${it.run.length?`<div class="box wa"><b>투입중 ${it.run.length}개</b><br>기계에 걸려 있는 것이라 위 개수에서 뺐어요. 세지 마세요.<ul>${it.run.map(o=>`<li class="${seen(o.l)?'y':''}"><i><b>${esc(o.mc)}</b><br><span class="mut">${num(o.q)}${ea(it)} · ${esc(o.l)}</span></i>${seen(o.l)?'찍음 '+who(S.l[o.l].u):'<b class="st">투입중</b>'}</li>`).join('')}</ul></div>`:''}
+${xs.length?`<h3>컴퓨터에 없는 것</h3><ul>${xs.join('')}</ul>`:''}
+<h3>남긴 말</h3><ul>${memo.map(([k,m])=>`<li><i>${esc(m.w)}</i>${who(m.u)}${ro||m.u!==me.id?'':`<button data-dm="${k}">지우기</button>`}</li>`).join('')}</ul>${ro?'':'<button data-mm>말 남기기</button>'}
+${it.gs.length?`<details${dopen?' open':''}><summary>바코드 번호 보기</summary><ul>${it.gs.flatMap(g=>g.lots).map(L).join('')}</ul></details>`:''}<p></p><button class="p full" data-next>${FIN(s.s)?'다음 품목 하기':'목록으로'}</button>`;
+}
+let dopen=false;document.addEventListener('toggle',e=>{if(e.target.tagName==='DETAILS')dopen=e.target.open},true);
+const help=()=>`<h1>이렇게 하세요</h1>${['내 <b>이름</b>을 누르고 <b>비밀번호</b>를 써요.','세고 싶은 것을 눌러요. 예: <b>완제품</b>','<b>품번</b>을 눌러요. 박스 태그에 있는 품번과 같은 것이에요.','박스를 세요. 화면과 <b>같으면 초록 "네, 맞아요"</b>를 눌러요. 끝!','<b>다르면 빨간 "달라요"</b>를 누르고 진짜 개수를 써요. 그리고 저장을 눌러요.','<b>모자라면</b> 있는 박스의 바코드를 다 찍어요. 번호가 잘 보이면 없는 박스 번호를 골라도 돼요.','<b>더 많으면</b> 바코드를 찍다가 빨간색이 나올 때까지만 해요. 그 박스가 더 있는 박스예요.','<b>"끝!"</b>이 나오면 다음 품목을 해요.'].map((t,i)=>`<div class="step"><b>${i+1}</b><div>${t}</div></div>`).join('')}<div class="box wa"><b>투입중</b>은 기계에 걸려 있는 것이에요. 어느 기계인지 옆에 써 있어요. 세지 않아요.</div><div class="box"><b>잘못 눌렀어요</b><br>괜찮아요. "고치기"나 "취소"를 누르면 돼요.</div><div class="box"><b>인터넷이 끊겼어요</b><br>그냥 계속 하세요. 휴대폰에 저장했다가 연결되면 보내요. 화면을 닫지만 마세요.</div><button class="p full" data-back>알겠어요</button>`;
+
+const go=(f)=>{f();dopen=false;draw();scrollTo(0,0)};
+$('me').onclick=()=>me&&dlg(`<h2>${esc(me.n)}</h2><p>다른 사람이 이 기기를 쓰려면 이름을 바꾸세요. 지금까지 한 것은 그대로 남아요.</p>`,[['계속 할게요','p',()=>{}],['다른 사람으로 바꾸기','',()=>{send({[`u/${me.id}/t`]:0});me=null;LS.del('me');calc();page='';kind=open=null;history.replaceState({page:'',kind:null,open:null},'');draw(1)}]]);
+$('bk').onclick=()=>history.back();$('hp').onclick=()=>nav({page:'help'});
+// 휴대폰의 뒤로 버튼도 같은 동작
+function nav(o){history.pushState({page:o.page||'',kind:o.kind??null,open:o.open??null},'');apply(history.state)}
+function apply(s){const was=open;go(()=>{page=s?.page||'';kind=s?.kind||null;open=s?.open||null;if(!kind)flt=''});if(me&&cur&&was!==open)hello()}
+addEventListener('popstate',e=>{if(!$('sc').hidden){stopCam();history.pushState({page,kind,open},'');return}apply(e.state)});
+$('m').addEventListener('input',e=>{if(e.target.id==='q'){flt=e.target.value;calc();$('ls').innerHTML=list()}});
+
+function login(id){const u=mem(id);if(!u)return;
+  dlg(`<h2><span class="who" style="background:${color(u)};font-size:26px;padding:4px 14px">${esc(u.n)}</span></h2><label for="pw">비밀번호</label><input class="big" id="pw" type="password" inputmode="numeric" autocomplete="off" maxlength="12"><p id="pe" role="alert"></p>`,[['시작하기','p',()=>{}],['다른 이름 고르기','',()=>{}]]);
+  const go1=async()=>{const w=$('pw').value.trim();if(!w)return $('pe').textContent='비밀번호를 써 주세요';
+    if(conn.demo?w!=='1234':await sha(w)!==(cfg.pw||await sha('1234'))){$('pw').value='';$('pw').focus();return $('pe').textContent='비밀번호가 달라요. 다시 써 주세요'}
+    $('ds').close();LS.set('me',id);setMe();draw(1);hello()};
+  $('db').firstChild.onclick=go1;$('pw').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go1()}};$('pw').focus()}
+function setCount(it,g,n,mode){const b=`c/${g.k}`;const o=mode==='add'?{[`${b}/${me.id}`]:{n:(S.c?.[g.k]?.[me.id]?.n||0)+n,t:now()}}:{[b]:n===null?null:{[me.id]:{n,t:now()}}};g.lots.forEach(l=>{if(S.z?.[l.l])o[`z/${l.l}`]=null});send(o,{a:n===null?'개수 지움':mode==='add'?'개수 더함':'개수 입력',i:it.id,q:g.q,n})}
+function memoTo(it,w){if(w)send({[`m/${it.id}/${now()}${rid(3)}`]:{u:me.id,t:now(),w}},{a:'메모',i:it.id,w})}
+function how(it,g){const x=gst(g),u=ut(it,g.q);if(x.over)dlg(`<h2>${x.over}${u} 더 있어요</h2><p>박스를 찍다가 <b>빨간색</b>이 나오면 그것이 더 있는 박스예요. ${x.over}개를 찾으면 끝나요.</p>`,[['바코드 찍기','p',()=>cam()],['박스 번호 쓰기','',()=>setTimeout(wr,50)],['나중에 할게요','',()=>{}]]);
+  else dlg(`<h2>${x.n-x.c}${u} 모자라요</h2><p>어느 박스가 없는지 찾아야 해요. 있는 박스를 다 찍으면 컴퓨터가 찾아 줘요.</p>`,[['바코드 찍기','p',()=>cam()],['없는 박스 번호 고르기','',()=>setTimeout(()=>pickLot(it,g),50)],['나중에 할게요','',()=>{}]])}
+const wr=()=>dlg('<h2>박스 번호를 써 주세요</h2><p>태그에 있는 LOT 번호예요.</p><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;if(!v.trim())return;const r=hit(v);$('sc').hidden?toast(r[1]+' '+r[2],r[0]==='wa'?'':r[0]):say(r)}],['취소','',()=>{}]]);
+function pickLot(it,g){const x=gst(g),n=x.n-x.c,sel=new Set(g.lots.filter(o=>S.z?.[o.l]&&!seen(o.l)).map(o=>o.l));
+  dlg(`<h2>없는 박스 ${n}개를 누르세요</h2><p>${num(g.q)}${ea(it)}짜리 · <b id="pc"></b></p><div id="pl">${g.lots.map(o=>`<button class="lot" data-l="${esc(o.l)}"${seen(o.l)?' disabled':''}>${esc(o.l.slice(0,-6))}<b>${esc(o.l.slice(-6))}</b><small>${seen(o.l)?'찍은 박스':o.dt?'들어온 날 '+esc(o.dt):''}</small></button>`).join('')}</div>`,[['저장','g',()=>{if(gst(g).c!==x.c)return toast('그 사이 다른 사람이 개수를 바꿨어요. 다시 해 주세요','bad');const o={};g.lots.forEach(l=>{if(sel.has(l.l))o[`z/${l.l}`]={u:me.id,t:now(),i:it.id};else if(S.z?.[l.l])o[`z/${l.l}`]=null});send(o,{a:'없는 LOT 고름',i:it.id,q:g.q,n:sel.size,w:[...sel].join(', ')});toast('저장했어요','ok')}],['취소','',()=>{}]]);
+  const up=()=>{$('pc').textContent=`${n}개 중 ${sel.size}개 골랐어요`;$('db').firstChild.disabled=sel.size!==n;$('pl').querySelectorAll('.lot').forEach(b=>{b.classList.toggle('on',sel.has(b.dataset.l));b.setAttribute('aria-pressed',sel.has(b.dataset.l))})};up();
+  $('pl').onclick=e=>{const l=e.target.closest('.lot')?.dataset.l;if(!l)return;if(sel.has(l))sel.delete(l);else{if(n===1)sel.clear();if(sel.size<n)sel.add(l);else toast(`${n}개만 고를 수 있어요. 고른 것을 다시 누르면 취소돼요`,'bad')}up()}}
+function askCount(it,g){const u=ut(it,g.q),x=gst(g),oth=cby(g).filter(k=>k!==me.id);
+  const f=mode=>pad(mode==='add'?`내가 센 것만 몇 ${u}예요?`:`진짜로 몇 ${u} 있어요?`,`${num(g.q)}${ea(it)}짜리 · 컴퓨터에는 ${x.n}${u}`,(n,w)=>{setCount(it,g,n,mode);memoTo(it,w);calc();const s=it.st;if(gst(g).s==='no'&&s.s==='scan')setTimeout(()=>how(it,g),50);else toast('저장했어요','ok')},true);
+  if(oth.length&&x.c)dlg(`<h2>${oth.map(who).join(' ')} 님이 이미 ${x.c}${u}라고 썼어요</h2><p>다른 자리에 있는 박스를 더 찾았으면 "더하기"를 누르세요.</p>`,[['내가 찾은 것 더하기','g',()=>f('add')],['처음부터 다시 쓰기','',()=>f()]]);else f()}
+$('m').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset,it=byId[open],G=()=>it.g[b.closest('[data-g]').dataset.g];
+  if(d.p)nav({page:d.p});else if(d.back!==undefined)history.back();else if(d.u)login(d.u);
+  else if(d.k)nav({kind:d.k});else if(d.i)nav({kind,open:d.i});
+  else if(!it||RO()&&d.next===undefined)return;
+  else if(d.y!==undefined){const g=G();setCount(it,g,g.lots.length);toast('저장했어요','ok')}
+  else if(d.n!==undefined){const g=G();if(g.lots.length===1&&cnt(g)===null)dlg(`<h2>${num(g.q)}${ea(it)}짜리가 어떻게 달라요?</h2>`,[['하나도 없어요','r',()=>{setCount(it,g,0);toast('없음으로 저장했어요','ok')}],['더 많이 있어요','',()=>askCount(it,g)],['취소','',()=>{}]]);else askCount(it,g)}
+  else if(d.pk!==undefined)pickLot(it,G());else if(d.wr!==undefined)wr();
+  else if(d.z!==undefined)setCount(it,G(),null);
+  else if(d.all!==undefined){const o={};it.gs.forEach(g=>o[`c/${g.k}`]={[me.id]:{n:g.lots.length,t:now()}});send(o,{a:'전부 맞음',i:it.id});toast('저장했어요. 끝!','ok');scrollTo(0,0)}
+  else if(d.un)send({[`l/${d.un}`]:null},{a:'바코드 취소',l:d.un});else if(d.ux)send({[`x/${d.ux}`]:null},{a:'못 읽는 박스 취소',i:it.id});
+  else if(d.dm)send({[`m/${it.id}/${d.dm}`]:null});
+  else if(d.qty){const o=lots[d.qty];pad('이 박스에 진짜 몇 개 있어요?',`${o.l} · 컴퓨터에는 ${num(o.q)}${ea(it)}`,n=>{send({[`l/${o.l}`]:{u:me.id,t:now(),i:it.id,q:n}},{a:'수량 수정',l:o.l,n});toast('저장했어요','ok')})}
+  else if(d.mm!==undefined){dlg(`<h2>남길 말을 써 주세요</h2><textarea id="mt" rows="3"></textarea>`,[['저장','g',()=>memoTo(it,$('mt').value.trim())],['취소','',()=>{}]])}
+  else if(d.next!==undefined){const a=items.filter(i=>i.k===it.k&&!FIN(i.st.s)&&i.id!==it.id),n=a.find(i=>i.p.localeCompare(it.p,'ko')>0)||a[0];if(FIN(it.st.s)&&n){history.replaceState({page:'',kind,open:n.id},'');apply(history.state)}else history.back()}
+});
+let tt;function toast(t,c=''){const x=$('to');x.hidden=false;x.className=c;x.textContent=t;clearTimeout(tt);tt=setTimeout(()=>x.hidden=true,3000)}
+function dlg(h,bs){$('dt').innerHTML=h;const B=$('db');B.innerHTML='';bs.forEach(([t,c,f])=>{const b=document.createElement('button');b.className=c+' full';b.style.marginTop='10px';b.textContent=t;b.onclick=()=>{const r=f;$('ds').close();r()};B.append(b)});if(!$('ds').open)$('ds').showModal()}
+let kv='',kf;function pad(t,s,f,memo){kv='';kf=f;$('kt').innerHTML=`<span style="font-size:25px">${esc(t)}</span><br><span class="mut">${esc(s)}</span>`;$('kv').textContent='';$('km').value='';$('kmw').hidden=!memo;$('ko').disabled=true;$('kp').showModal()}
+$('kk').innerHTML=[1,2,3,4,5,6,7,8,9,'지움',0,'←'].map(x=>`<button type="button">${x}</button>`).join('');
+$('kk').onclick=e=>{const t=e.target.closest('button')?.textContent;if(!t)return;kv=t==='지움'?'':t==='←'?kv.slice(0,-1):(kv+t).replace(/^0+(?=\d)/,'').slice(0,5);$('kv').textContent=kv;$('ko').disabled=!kv};
+$('kx').onclick=()=>$('kp').close();$('ko').onclick=()=>{if(!kv)return;const f=kf,w=$('km').value.trim();$('kp').close();f(+kv,w)};
+
+// ================= 바코드
+let ac;function beep(ok){try{ac??=new AudioContext();ac.resume?.();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?1200:300;g.gain.value=.35;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+(ok?.12:.45))}catch{}try{navigator.vibrate?.(ok?80:[200,80,200])}catch{}}
+const pick=raw=>{raw=String(raw).trim().toUpperCase();if(lots[raw])return raw;let l=(LOT.exec(raw)||[])[0];if(l&&!lots[l]&&lots[l.slice(1)])l=l.slice(1);return l};
+function hit(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
+  const l=pick(raw);if(!l)return beep(0),['wa','박스 바코드가 아니에요','다른 바코드를 찍어 보세요.'];
+  const o=lots[l],it=o?o.it:byId[pre(l)],was=S.l?.[l],here=byId[open];
+  if(was){beep(0);return['wa','이미 찍은 거예요',`${user(was.u)?.n||''} 님이 찍었어요. ${it?.p||''}`]}
+  send({[`l/${l}`]:{u:me.id,t:now(),i:it?it.id:'etc'},...(S.z?.[l]?{[`z/${l}`]:null}:{})},{a:'바코드',l});calc();beep(!!o);
+  const t=here||it,s=t?.st,pg=s?.need?` ${s.got} / ${s.need}`:'';
+  const fin=s?.need&&s.got>=s.need;
+  if(!o)return['bad',fin?'찾았어요! 끝!':'컴퓨터에 없는 박스예요',(fin?'컴퓨터에 없는 박스를 적어 뒀어요. "그만 찍기"를 누르세요.':'괜찮아요. 따로 적어 뒀어요. 다음 박스를 찍으세요.')+pg];
+  if(here&&it!==here)return['wa','다른 품목 박스예요',`${it.p} 로 저장했어요.`];
+  if(here&&o.g&&s.need&&gst(o.g).over)return['wa','원래 있는 박스예요','더 있는 박스를 찾는 중이에요. 다른 박스를 찍으세요.'+pg];
+  if(here&&o.g&&s.need&&gst(o.g).s!=='no')return['wa','이 박스는 맞는 박스예요',`${num(o.q)}${ea(it)}짜리는 괜찮아요. ${here.gs.filter(g=>gst(g).s==='no').map(g=>num(g.q)+ea(it)+'짜리').join(', ')}를 찍어 주세요.${pg}`];
+  return['ok',fin?'다 찍었어요! 끝!':'찍었어요!'+pg,`${it.p} · ${num(o.q)}${ea(it)}${o.mc?` · 투입중(${o.mc})`:''}`]}
+let ms=null,det=null,loop=0,last='',lastT=0,cand='',tor=false;
+const say=(r)=>{const x=$('sr');x.className=r[0];x.innerHTML=`<b>${esc(r[1])}</b>${esc(r[2])}`};
+async function detector(){if(det)return det;const F=['code_128','code_39','qr_code','data_matrix','code_93','itf','codabar'];
+  try{if(window.BarcodeDetector){const s=await BarcodeDetector.getSupportedFormats();if(s.includes('code_128')&&s.includes('qr_code'))return det=new BarcodeDetector({formats:F.filter(f=>s.includes(f))})}}catch{}
+  const B=window.BarcodeDetectionAPI;B.prepareZXingModule({overrides:{locateFile:(p,x)=>p.endsWith('.wasm')?window.WASM||new URL('lib/zxing_reader.wasm',document.baseURI).href:x+p}});return det=new B.BarcodeDetector({formats:F})}
+async function cam(){
+  if(RO())return;$('sc').hidden=false;$('cam').hidden=true;const it=byId[open];
+  $('sm').textContent=it?it.p:'';say(['','네모 칸 안에 바코드를 맞춰 주세요','가까이 대었다가 천천히 떼면 잘 찍혀요.']);last=cand='';tor=false;$('s2').hidden=$('s4').hidden=true;try{ac??=new AudioContext();ac.resume()}catch{}
+  const me2=++loop;
+  try{detector().catch(()=>{});ms=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false,...(LS.get('cam')?{video:{deviceId:{ideal:LS.get('cam')},width:{ideal:1920},height:{ideal:1080}}}:{})})}
+  catch(e){if(me2!==loop)return;say(['bad',e?.name==='NotAllowedError'?'카메라를 쓸 수 없어요':'카메라가 안 켜져요','아래 "사진으로 찍기"를 눌러도 돼요. 카메라 허용을 물으면 "허용"을 누르세요.']);$('s2').hidden=false;$('s2').textContent='사진으로 찍기';$('s2').onclick=()=>$('ph').click();return}
+  if(me2!==loop){ms.getTracks().forEach(t=>t.stop());return}
+  const v=$('vd'),tr=ms.getVideoTracks()[0],cp=tr.getCapabilities?.()||{};v.srcObject=ms;await v.play().catch(()=>{});
+  const adv={};if(cp.focusMode?.includes('continuous'))adv.focusMode='continuous';if(cp.zoom&&cp.zoom.max>=2)adv.zoom=Math.min(2,cp.zoom.max);if(Object.keys(adv).length)tr.applyConstraints({advanced:[adv]}).catch(()=>{});
+  if(cp.torch){$('s2').hidden=false;$('s2').textContent='불 켜기';$('s2').onclick=()=>{tor=!tor;tr.applyConstraints({advanced:[{torch:tor}]}).catch(()=>{});$('s2').textContent=tor?'불 끄기':'불 켜기'}}
+  navigator.mediaDevices.enumerateDevices().then(d=>{d=d.filter(x=>x.kind==='videoinput');if(me2!==loop||d.length<2)return;$('s4').hidden=false;$('s4').onclick=()=>{const i=d.findIndex(x=>x.deviceId===tr.getSettings().deviceId);LS.set('cam',d[(i+1)%d.length].deviceId);stopCam();cam()}}).catch(()=>{});
+  try{wl=await navigator.wakeLock?.request('screen')}catch{}
+  const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});let D;try{D=await detector()}catch{say(['bad','바코드 읽기를 불러오지 못했어요','인터넷을 확인하고 다시 눌러 주세요.']);return}
+  while(me2===loop){
+    try{if(v.videoWidth){const W=v.videoWidth,H=v.videoHeight,h=Math.round(H*.5);c.width=W;c.height=h;x.drawImage(v,0,Math.round(H*.2),W,h,0,0,W,h);
+      const r=await D.detect(c);if(me2!==loop)break;for(const b of r)got(b.rawValue)}}catch(e){}
+    await new Promise(r=>setTimeout(r,90))}
+}
+let wl;function got(raw){const t=now();if(raw===last&&t-lastT<2500){lastT=t;return}
+  if(!lots[pick(raw)]){if(cand!==raw){cand=raw;return}} // 목록에 없는 값은 두 번 똑같이 읽혀야 인정
+  if(raw!==last&&t-lastT<700)return;last=raw;lastT=t;cand='';say(hit(raw));$('fr').className='hit';setTimeout(()=>$('fr').className='',500)}
+function stopCam(){loop++;ms?.getTracks().forEach(t=>t.stop());ms=null;$('vd').srcObject=null;$('sc').hidden=true;wl?.release?.().catch(()=>{});draw()}
+$('cb').onclick=cam;$('s3').onclick=stopCam;
+$('ph').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;say(['','읽는 중이에요','잠깐만 기다려 주세요.']);try{const b=await createImageBitmap(f),r=await(await detector()).detect(b);const g=r.map(x=>x.rawValue).find(pick);say(g?hit(g):['bad','바코드를 못 읽었어요','더 가까이에서 흔들리지 않게 다시 찍어 주세요.'])}catch{say(['bad','바코드를 못 읽었어요','다시 찍어 주세요.'])}};
+$('s1').onclick=()=>{const it=byId[open];dlg('<h2>바코드가 안 찍혀요</h2><p>밝은 곳에서 가까이 대 보세요. 그래도 안 되면 아래에서 고르세요.</p>',[['다시 찍어 볼게요','p',()=>{}],...(it?[['찢어지거나 지워진 박스예요','r',()=>{send({[`x/${now()}${rid(4)}`]:{i:it.id,u:me.id,t:now()}},{a:'못 읽는 박스',i:it.id});calc();const s=it.st;say(['wa','못 읽는 박스로 적었어요'+(s.need?` ${s.got} / ${s.need}`:''),'다음 박스를 찍으세요.'])}]]:[]),['번호를 직접 쓸게요','',()=>setTimeout(()=>dlg('<h2>태그 번호를 써 주세요</h2><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;v.trim()&&say(hit(v))}],['취소','',()=>{}]]),30)]])};
+// USB·블루투스 스캐너: 키보드처럼 들어옴. 한글 상태여도 e.code로 영문을 읽음
+let buf='',bt=0;addEventListener('keydown',e=>{if(!cur||!me||page||cur.end||e.ctrlKey||e.altKey||e.metaKey)return;const t=now();if(t-bt>500)buf='';bt=t;
+  if(/Enter/.test(e.code)){if(LOT.test(buf)){e.preventDefault();e.stopPropagation();const b=buf;buf='';if(document.activeElement?.id==='q'){document.activeElement.value='';flt=''}if($('kp').open)$('kp').close();const r=hit(b);if($('sc').hidden){toast(r[1]+' '+r[2],r[0]==='ok'?'ok':'bad');const o=lots[pick(b)];if(o&&!open)nav({kind:o.it.k,open:o.it.id});else draw()}else say(r)}buf='';return}
+  const m=/^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(e.code);if(m)buf+=m[1]||m[2]},true);
+
+// ================= 관리자
+let au=false;
+async function admin(){
+  const M=$('m');
+  if(!conn){M.innerHTML=`<h1 data-ad>처음 설정</h1><p>처음 한 번만 하면 됩니다. 데이터베이스 주소를 확인하고, 관리자 비밀번호를 새로 정하세요.</p><input class="big" id="dbu" style="font-size:18px" placeholder="https://....firebasedatabase.app" value="${esc(/^#setup:([\w-]+)$/.exec(location.hash)?.[1]||'')}"><p>관리자 비밀번호 (숫자 4자리 이상)</p><input class="big" id="pw" type="password" inputmode="numeric"><p></p><button class="p full" id="mk">만들기</button><p><button id="dm">연습용으로 둘러보기</button></p>`;
+    $('dm').onclick=()=>{location.hash='demo';location.reload()};
+    $('mk').onclick=async()=>{const p=$('pw').value.trim(),room=rid(28);if(p.length<4)return toast('비밀번호를 4자리 이상 써 주세요','bad');const L=dbs($('dbu').value);if(!L.length)return toast('데이터베이스 주소를 다시 확인해 주세요','bad');
+      $('mk').disabled=true;toast('서버를 찾는 중이에요. 잠깐만 기다려 주세요');cfg={pw:await sha('1234')};const o={pin:await sha(p),cfg};let er='';
+      for(const db of L){conn={db,room};try{await patch(o);if((await getp('pin'))!==o.pin)throw Error('저장 확인 실패');history.replaceState(null,'','#'+mkHash(conn));LS.set('conn',conn);au=true;page='admin';draw(1);watch();return}catch(e){if(e.status===401||e.status===403)er='서버는 찾았는데 규칙이 막고 있어요. 규칙을 붙여 넣고 게시를 눌렀는지 확인해 주세요.'}}
+      conn=null;cfg={};$('mk').disabled=false;toast(er||'서버를 찾지 못했습니다. 데이터 탭 위쪽의 https 주소를 넣어 주세요.','bad')};return}
+  if(!au){M.innerHTML=`<h1 data-ad>관리자 비밀번호</h1><input class="big" id="pw" type="password" inputmode="numeric"><p></p><button class="p full" id="in">들어가기</button>`;$('in').onclick=async()=>{try{const p=await getp('pin');if(!p&&conn.demo||p===await sha($('pw').value.trim())){au=true;$('pw').blur();$('pw').value='';admin()}else toast('비밀번호가 달라요','bad')}catch{toast('인터넷 연결을 확인해 주세요','bad')}};return}
+  calc();const D=cur?diffs():[],n=k=>D.filter(x=>x[0]===k).length,per={};for(const l in S.l||{})(per[S.l[l].u]??={l:0,g:0}).l++;for(const g in S.c||{})for(const u in S.c[g])(per[u]??={l:0,g:0}).g++;
+  M.innerHTML=`<h1 data-ad>관리자</h1><button id="rf">새로 보기</button>${cur?`<p>${esc(cur.name)} · ${items.length}개 중 ${items.filter(i=>FIN(i.st.s)).length}개 끝남${cur.end?' · <b>마감됨</b>':''}</p>
+<div class="box">다른 박스 더 찾을 품목 <b>${items.filter(i=>i.st.s==='scan').length}</b><br>실물 없음 <b>${n('실물 없음')}</b> · 전산 없음 <b>${n('전산 없음')}</b> · 태그 못 읽음 <b>${n('태그 못 읽음')}</b> · 수량 다름 <b>${n('수량 다름')}</b></div>
+<button class="g full" id="xl">결과 엑셀 받기</button><p></p><button class="full" id="en">${cur.end?'다시 열기':'재고조사 마감하기'}</button>
+<h3>사람별</h3><div class="sc"><table class="adm"><tr><th>이름</th><th>센 묶음</th><th>찍은 바코드</th><th>마지막 접속</th></tr>${Object.keys(U()).map(u=>`<tr><td>${who(u)}</td><td>${per[u]?.g||0}</td><td>${per[u]?.l||0}</td><td>${new Date(U()[u].t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}</td></tr>`).join('')}</table></div>`:''}
+${conn.demo?'':'<h3>직원 비밀번호</h3><p>처음에는 1234예요.</p><button id="cw">비밀번호 바꾸기</button>'}<h3>쓰는 사람 명단</h3><p>한 줄에 한 명씩 "M_02 홍길동"처럼 쓰세요.</p><textarea id="tu" rows="9">${esc(team().map(x=>x.join(' ')).join('\n'))}</textarea><p></p><button id="ts">명단 저장</button><h3>새 재고조사 시작</h3><p>현재고조회 엑셀을 고르세요. 처음에는 품목기준.json도 같이 고르세요.</p><input type="file" id="f" multiple accept=".xlsx,.xls,.json"><p id="fe" class="mut">${cfg.mst?'품목기준이 들어 있습니다.':'품목기준이 아직 없습니다.'}</p>
+${conn.demo?'':`<h3>직원에게 보낼 주소</h3><div id="qr"></div><p style="overflow-wrap:anywhere" class="mut">${esc(linkOf(conn))}</p><button id="cp">주소 복사</button><p class="mut">이 주소를 아는 사람은 재고를 볼 수 있으니 직원에게만 보내세요.</p>`}`;
+  if(!conn.demo&&window.qrcode){const q=qrcode(0,'M');q.addData(linkOf(conn));q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:4,scalable:true});$('cp').onclick=()=>navigator.clipboard.writeText(linkOf(conn)).then(()=>toast('복사했어요','ok'),()=>toast('주소를 길게 눌러 복사해 주세요','bad'))}
+  if($('cw'))$('cw').onclick=()=>dlg('<h2>새 직원 비밀번호</h2><input class="big" id="np" inputmode="numeric" autocomplete="off" maxlength="12">',[['저장','g',async()=>{const v=$('np').value.trim();if(v.length<4)return toast('4자리 이상 써 주세요','bad');try{const h=await sha(v);await patch({'cfg/pw':h});cfg.pw=h;toast('바꿨습니다','ok')}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]]);
+  $('ts').onclick=async()=>{const a=$('tu').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=/^(\w+)\s+(.+)$/.exec(l);return m&&[m[1],m[2].trim()]});if(!a.length||a.includes(null)||new Set(a.map(x=>x&&x[0])).size!==a.length)return toast('아이디와 이름을 다시 확인해 주세요. 같은 아이디는 두 번 쓸 수 없어요','bad');try{await patch({'cfg/users':a});cfg.users=a;setMe();$('tu').blur();toast('명단을 저장했습니다','ok')}catch{toast('저장하지 못했습니다','bad')}};
+  $('rf').onclick=()=>draw(1);$('f').onchange=e=>upload([...e.target.files]);
+  if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없습니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};await patch({cur:c});cur=c;draw(1)}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
+}
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('jaego'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+function parse(ab){
+  const wb=XLSX.read(ab,{cellDates:true}),a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),h=a.findIndex(r=>r.some(c=>String(c).trim()==='LOT-NO'));if(h<0)throw Error('LOT-NO 칸이 없습니다. 현재고조회 파일인지 확인해 주세요.');
+  const H=a[h].map(c=>String(c).trim()),N=['PART-NO','품명','LOT-NO','수량','공정명','창고명','입고일','스캔설비명'],ix=N.map(n=>H.indexOf(n)),miss=N.filter((n,i)=>ix[i]<0&&i!==6);if(miss.length)throw Error(miss.join(', ')+' 칸이 없습니다.');
+  const dt=v=>v instanceof Date?new Date(v.getTime()+43200000).toISOString().slice(0,10):String(v).slice(0,10),had=new Set(),rows=[],s=(r,i)=>String(r[ix[i]]??'').trim();
+  for(const r of a.slice(h+1)){const l=s(r,2).toUpperCase();if(!l||!s(r,0)||had.has(l))continue;had.add(l);rows.push([s(r,0),s(r,1),l,Math.round(+r[ix[3]]*100)/100||0,s(r,4),s(r,5),ix[6]<0?'':dt(r[ix[6]]),s(r,7)])}
+  if(!rows.length)throw Error('재고 행이 없습니다.');return rows}
+async function upload(fs){
+  try{let rows,g;for(const f of fs){if(/\.json$/i.test(f.name)){g=JSON.parse(await f.text());if(!Array.isArray(g.list)||!Array.isArray(g.box))throw Error('품목기준 파일이 아닙니다.')}else rows=parse(await f.arrayBuffer())}
+    if(g&&!rows){cfg={...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})};await patch({cfg});if(cur){build(stock)}toast('품목기준을 저장했습니다','ok');return draw(1)}if(!rows)return;
+    dlg(`<h2>${num(rows.length)}개 LOT으로 새로 시작할까요?</h2><p>모든 휴대폰이 새 조사로 바뀝니다. ${cur?'지난 결과가 필요하면 먼저 엑셀로 받아 두세요.':''}</p>`,[['시작하기','p',async()=>{try{const n=new Date(),z=x=>String(x).padStart(2,'0'),c={sid:rid(10),name:`${n.getFullYear()}-${z(n.getMonth()+1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`,at:now()};
+      const o={['stock/'+c.sid]:JSON.stringify(rows),cur:c};if(g)o.cfg={...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})};if(cur){o['stock/'+cur.sid]=null}await patch(o);page='admin';await load(c);draw(1);toast('시작했습니다','ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['취소','',()=>{}]])
+  }catch(e){$('fe').textContent=e.message}}
+function diffs(){const r=[],nm=u=>user(u)?.n||'';for(const it of items){const s=it.st;for(const g of it.gs)for(const o of gone(it,g))r.push(['실물 없음',it.k,it.p,it.nm,o.l,o.q,0,o.wh,S.z?.[o.l]?nm(S.z[o.l].u):cby(g).map(nm).join(', ')]);
+  for(const o of it.lots){const m=S.l?.[o.l];if(m&&m.q!=null&&m.q!==o.q)r.push(['수량 다름',it.k,it.p,it.nm,o.l,o.q,m.q,o.wh,nm(m.u)])}
+  for(const l of EX[it.id]||[])r.push(['전산 없음',it.k,it.p,it.nm,l,'','','',nm(S.l[l].u)]);for(const k of XR[it.id]||[])r.push(['태그 못 읽음',it.k,it.p,it.nm,'','','','',nm(S.x[k].u)])}
+  for(const l of EX.etc||[])r.push(['전산 없음','','품목 모름','',l,'','','',nm(S.l[l].u)]);return r}
+async function result(){
+  calc();let H={};try{H=await getp('h/'+cur.sid)||{}}catch{toast('기록을 못 불러와 기록 없이 만듭니다','bad')}
+  const nm=u=>user(u)?.n||'',wb=XLSX.utils.book_new(),add=(n,a,w)=>{const s=XLSX.utils.aoa_to_sheet(a);s['!cols']=w.map(x=>({wch:x}));s['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:a.length-1,c:a[0].length-1}})};XLSX.utils.book_append_sheet(wb,s,n)};
+  add('차이목록',[['차이','종류','PART-NO','품명','LOT-NO','전산 수량','실물 수량','전산 창고','확인한 사람'],...diffs()],[12,10,30,32,22,10,10,22,14]);
+  const X={todo:'안 셈',part:'일부만 셈',scan:'다른 박스 못 찾음',ok:'일치',done:'차이 확정',run:'투입중'};
+  add('품목별',[['종류','PART-NO','품명','전산 용기 수(투입중 제외)','실물 용기 수','차이','투입중 LOT','상태','확인한 사람','메모'],...items.map(i=>{const s=i.st,n=i.gs.reduce((a,g)=>a+g.lots.length,0),v=['ok','done','scan'].includes(s.s)?s.G.reduce((a,x)=>a+(x.c??x.n),0):'';return[i.k,i.p,i.nm,n,v,v===''?'':v-n,i.run.length||'',X[s.s],s.by.map(nm).join(', '),Object.values(S.m?.[i.id]||{}).map(m=>`${nm(m.u)}: ${m.w}`).join(' / ')]})],[10,30,32,14,13,8,11,14,18,50]);
+  add('수량별',[['종류','PART-NO','용기당 수량','전산 용기 수','실물 용기 수','차이','확인한 사람'],...items.flatMap(i=>i.gs.map(g=>{const x=gst(g),v=x.c??(x.s==='ok'?x.n:'');return[i.k,i.p,g.q,x.n,v,v===''?'':v-x.n,cby(g).map(u=>nm(u)+(cby(g).length>1?` ${S.c[g.k][u].n}`:'')).join(', ')]}))],[10,30,12,13,13,8,20]);
+  add('투입중',[['투입 설비','종류','PART-NO','품명','LOT-NO','수량','전산 창고','입고일'],...items.flatMap(i=>i.run.map(o=>[o.mc,i.k,i.p,i.nm,o.l,o.q,o.wh,o.dt])).sort((a,b)=>a[0].localeCompare(b[0],'ko')||a[2].localeCompare(b[2]))],[20,12,30,32,22,10,22,12]);
+  add('LOT별',[['종류','PART-NO','LOT-NO','전산 수량','실물 수량','확인 방법','투입 설비','전산 창고','입고일','찍은 사람'],...items.flatMap(i=>i.lots.map(o=>{const m=S.l?.[o.l],X2=o.g?gst(o.g):{},x=X2.s==='no'&&gone(i,o.g).includes(o)?'gone':X2.over&&i.st.got>=i.st.need?'over':X2.pick?'ok':X2.s||'';return[i.k,i.p,o.l,o.q,m?m.q??o.q:o.mc?'':x==='ok'||x==='over'?o.q:x==='gone'?0:'',m?'바코드':o.mc?'투입중':x==='ok'||x==='over'?'개수로 확인':x==='gone'?(S.z?.[o.l]?'실물 없음(번호로 고름)':'실물 없음'):'미확인',o.mc,o.wh,o.dt,m?nm(m.u):'']}))],[10,30,22,10,10,12,16,22,12,12]);
+  add('기록',[['시각','이름','한 일','PART-NO','수량 묶음','입력값','LOT-NO','메모'],...Object.values(H).sort((a,b)=>a.t-b.t).map(h=>[new Date(h.t).toLocaleString('ko-KR'),nm(h.u),h.a,byId[h.i]?.p||lots[h.l]?.it.p||'',h.q??'',h.n??'',h.l||'',h.w||''])],[22,12,14,30,10,8,22,40]);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})]));a.download=`재고조사 결과_${cur.name.replace(/[:\/]/g,'.')}.xlsx`;document.body.append(a);a.click();a.remove()}
+
+// ================= 시작
+(async()=>{
+  conn=readHash();if(!conn)return draw();if(!conn.demo)LS.set('conn',conn);
+  const b=LS.get('base');if(b?.room===conn.room){cur=b.cur;cfg=b.cfg;stock=b.stock;setMe();build(stock);const s=LS.get('S');if(s?.sid===cur.sid)S=s.S}
+  const o=LS.get('out');if(o?.room===conn.room)out=o.out;
+  history.replaceState({page:'',kind:null,open:null},'');draw();if(cur){listen();if(me)hello()}flush();watch();
+  if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+}
