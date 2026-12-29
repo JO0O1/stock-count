@@ -83,7 +83,8 @@ const seen=l=>!!S.l?.[l],cnt=g=>{const c=S.c?.[g.k];return c?Object.values(c).re
 let EX={},XR={};
 function calc(){EX={};XR={};for(const l in S.l||{})if(!lots[l])(EX[S.l[l].i]??=[]).push(l);for(const k in S.x||{})(XR[S.x[k].i]??=[]).push(k);for(const i of items)i.st=stat(i)}
 // 모자란 묶음: 있는 것을 다 찍거나, 없는 LOT을 골라내면 끝. 많은 묶음: 컴퓨터에 없는(더 있는) 박스만 찾아내면 끝.
-function gst(g){const n=g.lots.length,c=cnt(g),ok=g.lots.filter(o=>seen(o.l)).length,z=g.lots.filter(o=>S.z?.[o.l]&&!seen(o.l)).length,s=ok===n&&(c===null||c<=n)||c===n?'ok':c===null?(ok?'part':'todo'):'no';return{n,c,ok,z,s,over:s==='no'&&c>n?c-n:0,pick:s==='no'&&c<n&&z===n-c}}
+function gst(g){const n=g.lots.length,ok=g.lots.filter(o=>seen(o.l)).length,c0=cnt(g),c=c0!==null&&c0<ok?ok:c0, // 없다고 했다가 나중에 찾아 찍으면 개수도 늘어남
+  z=g.lots.filter(o=>S.z?.[o.l]&&!seen(o.l)).length,s=ok===n&&(c===null||c<=n)||c===n?'ok':c===null?(ok?'part':'todo'):'no';return{n,c,ok,z,s,over:s==='no'&&c>n?c-n:0,pick:s==='no'&&c<n&&z===n-c}}
 // 투입중 LOT: '' 아직, y 있고 개수 맞음, q 개수 다름, n 없음, b 바코드만 찍음(개수 확인 전)
 const rst=o=>{const m=S.l?.[o.l];return m?(m.q!=null&&m.q!==o.q?'q':m.q!=null||m.v?'y':'b'):S.z?.[o.l]?'n':''},rok=o=>/[yqn]/.test(rst(o));
 function stat(it){const G=it.gs.map(gst),ex=(EX[it.id]||[]).length+(XR[it.id]||[]).length,no=G.filter(x=>x.s==='no'),sh=no.filter(x=>x.c<x.n&&!x.pick),need=sh.reduce((a,x)=>a+x.c,0)+no.reduce((a,x)=>a+x.over,0),got=Math.min(need,sh.reduce((a,x)=>a+Math.min(x.ok,x.c),0)+ex);
@@ -131,7 +132,7 @@ function item(it){
   const s=it.st,ro=RO()?' disabled':'',o=online(it.id),memo=Object.entries(S.m?.[it.id]||{}).sort((a,b)=>a[1].t-b[1].t);
   const q=(g,n)=>{const x=s.G[n],u=ut(it,g.q),by=cby(g),one=x.n===1;
     return`<div class="q ${x.s}" data-g="${esc(g.q)}"><b>${num(g.q)}${ea(it)}짜리 ${x.n}${u}</b>${x.s==='ok'&&x.c===null?'':x.c===null?`<span>${x.ok?`바코드 ${x.ok}개 찍음. `:''}${one?'있나요?':`실물도 ${x.n}${u} 맞나요?`}</span>`:`<span class="st">${x.s==='ok'?'맞아요':`실물 ${x.c}${u} (${x.c>x.n?`${x.c-x.n}${u} 많음`:`${x.n-x.c}${u} 모자람`})`}</span> ${by.map(b=>who(b)+(by.length>1?` ${S.c[g.k][b].n}`:'')).join(' ')}`}
-${x.s==='ok'&&x.c===null?`<span class="st">바코드로 다 확인했어요</span>`:x.c===null?`<div class="two"><button class="g" data-y${ro}>${one?'있어요':'네, 맞아요'}</button><button class="r" data-n${ro}>${one?'없어요':'달라요'}</button></div>`:`<div class="two"><button data-n${ro}>고치기</button><button data-z${ro}>지우고 다시</button></div>${x.s!=='no'?'':x.c<x.n?`${gone(it,g).map(o=>`<div class="ms">없는 박스: <b>${esc(o.l)}</b> ${S.z?.[o.l]?who(S.z[o.l].u):''}</div>`).join('')}${x.c?`<button class="full pk" data-pk${ro}>${x.pick?'없는 박스 다시 고르기':'없는 박스 번호 고르기'}</button>`:''}`:s.got<s.need?`<button class="full pk" data-wr${ro}>더 있는 박스 번호 쓰기</button>`:''}`}</div>`};
+${x.s==='ok'&&x.c===null?`<span class="st">바코드로 다 확인했어요</span>`:x.c===null?`<div class="two"><button class="g" data-y${ro}>${one?'있어요':'네, 맞아요'}</button><button class="r" data-n${ro}>${one?'없어요':'달라요'}</button></div>`:`<div class="two"><button data-n${ro}>고치기</button><button data-z${ro}>지우고 다시</button></div>${x.s!=='no'?'':x.c<x.n?`${gone(it,g).map(o=>`<div class="ms">없는 박스: <b>${esc(o.l)}</b> ${S.z?.[o.l]?who(S.z[o.l].u):''}${ro?'':`<button data-fd="${esc(o.l)}">찾았어요</button>`}</div>`).join('')}${x.c?`<button class="full pk" data-pk${ro}>${x.pick?'없는 박스 다시 고르기':'없는 박스 번호 고르기'}</button>`:''}`:s.got<s.need?`<button class="full pk" data-wr${ro}>더 있는 박스 번호 쓰기</button>`:''}`}</div>`};
   const L=o=>{const m=S.l?.[o.l];return`<li class="${m?'y':''}"><i>${m?'✓ ':''}${esc(o.l)}<br><span class="mut">${m?.q!=null&&m.q!==o.q?`${num(o.q)} → 실물 ${num(m.q)}${ea(it)}`:num(o.q)+ea(it)}</span></i>${m?who(m.u):''}${ro?'':`<button data-qty="${esc(o.l)}">수량 다름</button>${m?`<button data-un="${esc(o.l)}">취소</button>`:''}`}</li>`};
   const xs=[...(EX[it.id]||[]).map(l=>`<li class="x"><i>${esc(l)}</i>${who(S.l[l].u)}${ro?'':`<button data-un="${esc(l)}">취소</button>`}</li>`),...(XR[it.id]||[]).map(k=>`<li class="x"><i>바코드를 못 읽는 박스</i>${who(S.x[k].u)}${ro?'':`<button data-ux="${k}">취소</button>`}</li>`)];
   return`${o.length?`<div class="box wa">${o.map(who).join(' ')} 님도 지금 이 품목을 보고 있어요.</div>`:''}<h2>${esc(it.p)}</h2><p class="mut">${esc(it.nm)}</p>
@@ -186,6 +187,7 @@ $('m').addEventListener('click',e=>{
   else if(!it||RO()&&d.next===undefined)return;
   else if(d.y!==undefined){const g=G();setCount(it,g,g.lots.length);toast('저장했어요','ok')}
   else if(d.n!==undefined){const g=G();if(g.lots.length===1&&cnt(g)===null)dlg(`<h2>${num(g.q)}${ea(it)}짜리가 어떻게 달라요?</h2>`,[['하나도 없어요','r',()=>{setCount(it,g,0);toast('없음으로 저장했어요','ok')}],['더 많이 있어요','',()=>askCount(it,g)],['취소','',()=>{}]]);else askCount(it,g)}
+  else if(d.fd){send({[`l/${d.fd}`]:{u:me.id,t:now(),i:it.id,v:1},[`z/${d.fd}`]:null},{a:'없다가 찾음',l:d.fd});toast('찾은 것으로 저장했어요','ok')}
   else if(d.sw!==undefined)sweepEnd(it);else if(d.pk!==undefined)pickLot(it,G());else if(d.wr!==undefined)wr();
   else if(d.z!==undefined)setCount(it,G(),null);
   else if(d.all!==undefined){const o={};it.gs.forEach(g=>o[`c/${g.k}`]={[me.id]:{n:g.lots.length,t:now()}});send(o,{a:'전부 맞음',i:it.id});toast('저장했어요. 끝!','ok');scrollTo(0,0)}
@@ -209,6 +211,7 @@ function hit(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
   const l=pick(raw);if(!l)return beep(0),['wa','박스 바코드가 아니에요','다른 바코드를 찍어 보세요.'];
   const o=lots[l],it=o?o.it:byId[pre(l)],was=S.l?.[l],here=byId[open];
   if(was){beep(0);return['wa','이미 찍은 거예요',`${user(was.u)?.n||''} 님이 찍었어요. ${it?.p||''}`]}
+  const lost=o&&(o.g?gone(o.it,o.g).includes(o):rst(o)==='n');
   send({[`l/${l}`]:{u:me.id,t:now(),i:it?it.id:'etc'},...(S.z?.[l]?{[`z/${l}`]:null}:{})},{a:'바코드',l});calc();beep(!!o);
   const t=here||it,s=t?.st,pg=s?.need?` ${s.got} / ${s.need}`:'';
   const fin=s?.need&&s.got>=s.need;
@@ -216,6 +219,7 @@ function hit(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
   if(here&&it!==here)return['wa','다른 품목 박스예요',`${it.p} 로 저장했어요.`];
   if(here&&o.g&&s.need&&gst(o.g).over)return['wa','원래 있는 박스예요','더 있는 박스를 찾는 중이에요. 다른 박스를 찍으세요.'+pg];
   if(here&&o.g&&s.need&&gst(o.g).s!=='no')return['wa','이 박스는 맞는 박스예요',`${num(o.q)}${ea(it)}짜리는 괜찮아요. ${here.gs.filter(g=>gst(g).s==='no').map(g=>num(g.q)+ea(it)+'짜리').join(', ')}를 찍어 주세요.${pg}`];
+  if(lost&&!o.mc)return['ok','찾았어요!',`${it.p} · 없는 박스에서 뺐어요.`];
   if(o.mc)return['wa','투입중 박스예요',`${o.mc}에 있는 ${it.p}예요. 개수가 맞는지도 꼭 눌러 주세요.`];
   return['ok',fin?'다 찍었어요! 끝!':'찍었어요!'+pg,`${it.p} · ${num(o.q)}${ea(it)}${o.mc?` · 투입중(${o.mc})`:''}`]}
 let ms=null,det=null,loop=0,lastT=0,tor=false;
@@ -225,7 +229,7 @@ async function detector(){if(det)return det;const F=['code_128','code_39','qr_co
   const B=window.BarcodeDetectionAPI;B.prepareZXingModule({overrides:{locateFile:(p,x)=>p.endsWith('.wasm')?window.WASM||new URL('lib/zxing_reader.wasm',document.baseURI).href:x+p}});return det=new B.BarcodeDetector({formats:F})}
 async function cam(){
   if(RO())return;$('sc').hidden=false;$('cam').hidden=true;const it=byId[open];
-  seenAt=new Map();nHit=0;tally();say(['','네모 칸 안에 바코드를 맞춰 주세요','가까이 대었다가 천천히 떼면 잘 찍혀요.']);tor=false;$('s2').hidden=$('s4').hidden=true;try{ac??=new AudioContext();ac.resume()}catch{}
+  seenAt=new Map();nHit=0;tally();say(['','가까이 대고 하나씩 찍으세요','멀리서는 안 찍혀요. 흐리게 보이면 조금만 떼세요.']);tor=false;$('s2').hidden=$('s4').hidden=true;try{ac??=new AudioContext();ac.resume()}catch{}
   const me2=++loop;
   try{detector().catch(()=>{});ms=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false,...(LS.get('cam')?{video:{deviceId:{ideal:LS.get('cam')},width:{ideal:1920},height:{ideal:1080}}}:{})})}
   catch(e){if(me2!==loop)return;say(['bad',e?.name==='NotAllowedError'?'카메라를 쓸 수 없어요':'카메라가 안 켜져요','아래 "사진으로 찍기"를 눌러도 돼요. 카메라 허용을 물으면 "허용"을 누르세요.']);$('s2').hidden=false;$('s2').textContent='사진으로 찍기';$('s2').onclick=()=>$('ph').click();return}
@@ -245,11 +249,11 @@ let wl,seenAt=new Map(),nHit=0; // 한 화면에 바코드가 여러 개 보여�
 function got(raw){const t=now(),p=seenAt.get(raw);if(p&&t-p.t<2500&&p.d){p.t=t;return}
   if(!lots[pick(raw)]&&!(p&&t-p.t<2500)){seenAt.set(raw,{t,d:0});return} // 목록에 없는 값은 두 번 똑같이 읽혀야 인정
   seenAt.set(raw,{t,d:1});const l=pick(raw),had=S.l?.[l];if(had&&t-lastT<1500)return;lastT=t;const r=hit(raw);if(!had&&l){nHit++;tally()}say(r);$('fr').className='hit';setTimeout(()=>$('fr').className='',500)}
-const tally=()=>{$('sm').textContent=byId[open]?byId[open].p:nHit?`이번에 ${nHit}개 찍음`:'보이는 바코드를 다 찍으세요'};
+const tally=()=>{$('sm').textContent=byId[open]?byId[open].p:nHit?`이번에 ${nHit}개 찍음`:'가까이서 하나씩 찍으세요'};
 function stopCam(){loop++;ms?.getTracks().forEach(t=>t.stop());ms=null;$('vd').srcObject=null;$('sc').hidden=true;wl?.release?.().catch(()=>{});draw()}
 $('cb').onclick=cam;$('s3').onclick=stopCam;
 $('ph').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;say(['','읽는 중이에요','잠깐만 기다려 주세요.']);try{const b=await createImageBitmap(f),r=await(await detector()).detect(b);const g=r.map(x=>x.rawValue).find(pick);say(g?hit(g):['bad','바코드를 못 읽었어요','더 가까이에서 흔들리지 않게 다시 찍어 주세요.'])}catch{say(['bad','바코드를 못 읽었어요','다시 찍어 주세요.'])}};
-$('s1').onclick=()=>{const it=byId[open];dlg('<h2>바코드가 안 찍혀요</h2><p>밝은 곳에서 가까이 대 보세요. 그래도 안 되면 아래에서 고르세요.</p>',[['다시 찍어 볼게요','p',()=>{}],...(it?[['찢어지거나 지워진 박스예요','r',()=>{send({[`x/${now()}${rid(4)}`]:{i:it.id,u:me.id,t:now()}},{a:'못 읽는 박스',i:it.id});calc();const s=it.st;say(['wa','못 읽는 박스로 적었어요'+(s.need?` ${s.got} / ${s.need}`:''),'다음 박스를 찍으세요.'])}]]:[]),['번호를 직접 쓸게요','',()=>setTimeout(()=>dlg('<h2>태그 번호를 써 주세요</h2><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;v.trim()&&say(hit(v))}],['취소','',()=>{}]]),30)]])};
+$('s1').onclick=()=>{const it=byId[open];dlg('<h2>바코드가 안 찍혀요</h2><p>밝은 곳에서 더 가까이 대 보세요. 그래도 안 되면 아래에서 고르세요.</p>',[['다시 찍어 볼게요','p',()=>{}],...(it?[['찢어지거나 지워진 박스예요','r',()=>{send({[`x/${now()}${rid(4)}`]:{i:it.id,u:me.id,t:now()}},{a:'못 읽는 박스',i:it.id});calc();const s=it.st;say(['wa','못 읽는 박스로 적었어요'+(s.need?` ${s.got} / ${s.need}`:''),'다음 박스를 찍으세요.'])}]]:[]),['번호를 직접 쓸게요','',()=>setTimeout(()=>dlg('<h2>태그 번호를 써 주세요</h2><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;v.trim()&&say(hit(v))}],['취소','',()=>{}]]),30)]])};
 // USB·블루투스 스캐너: 키보드처럼 들어옴. 한글 상태여도 e.code로 영문을 읽음
 let buf='',bt=0;addEventListener('keydown',e=>{if(!cur||!me||page||cur.end||e.ctrlKey||e.altKey||e.metaKey)return;const t=now();if(t-bt>500)buf='';bt=t;
   if(/Enter/.test(e.code)){if(LOT.test(buf)){e.preventDefault();e.stopPropagation();const b=buf;buf='';if(document.activeElement?.id==='q'){document.activeElement.value='';flt=''}if($('kp').open)$('kp').close();const r=hit(b);if($('sc').hidden){toast(r[1]+' '+r[2],r[0]==='wa'?'':r[0]);const o=lots[pick(b)];if(o&&!open&&!(o.mc&&kind==='@'))nav({kind:o.it.k,open:o.it.id});else draw();if(o?.mc)document.querySelector(`[data-ry="${o.l}"]`)?.closest('li').scrollIntoView({block:'center'})}else say(r)}buf='';return}
