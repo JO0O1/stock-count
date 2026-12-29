@@ -137,10 +137,11 @@ ${x.s==='ok'&&x.c===null?`<span class="st">바코드로 다 확인했어요</spa
   return`${o.length?`<div class="box wa">${o.map(who).join(' ')} 님도 지금 이 품목을 보고 있어요.</div>`:''}<h2>${esc(it.p)}</h2><p class="mut">${esc(it.nm)}</p>
 ${s.s==='scan'?`<div class="box bad"><b>어느 박스가 다른지 찾아 주세요.</b><br>${s.G.some(x=>x.s==='no'&&x.c<x.n&&!x.pick)?'<b>모자란 칸:</b> 있는 박스를 다 찍거나, 없는 박스 번호를 골라요.<br>':''}${s.G.some(x=>x.over)?'<b>더 많은 칸:</b> 더 있는 박스만 찾아서 찍어요. 빨간색이 나오면 찾은 거예요.<br>':''}${s.need}개 중 ${s.got}개 찾았어요.<div class="bar" style="margin:10px 0"><i style="width:${s.need?s.got/s.need*100:0}%"></i></div></div>`:s.s==='done'?`<div class="box ok"><b>확인이 끝났어요.</b><br>다른 내용은 저장됐어요.</div>`:s.s==='ok'?`<div class="box ok"><b>다 맞아요. 끝!</b></div>`:''}
 <div class="gs">${it.gs.map(q).join('')}</div>${it.gs.length>1&&s.s==='todo'&&!ro?`<button class="g full" data-all>전부 다 맞아요</button>`:''}
+${it.gs.length?`<details${dopen?' open':''}><summary>LOT 번호 보기 (${it.gs.reduce((a,g)=>a+g.lots.length,0)}개)</summary><ul>${it.gs.flatMap(g=>g.lots).map(L).join('')}</ul></details>`:''}
 ${it.run.length?`<div class="box wa"><b>투입중 ${it.run.length}개</b> <span class="st">${s.rl?`${s.rl}개 남음`:'다 봤어요'}</span><br>기계에 걸려 있는 것이에요. 위 개수에는 넣지 말고, <b class="n">그 기계에 가서</b> 있는지, 몇 개인지 봐 주세요.<ul>${it.run.map(o=>runRow(o,o.mc)).join('')}</ul></div>`:''}
 ${xs.length?`<h3>컴퓨터에 없는 것</h3><ul>${xs.join('')}</ul>`:''}
 <h3>남긴 말</h3><ul>${memo.map(([k,m])=>`<li><i>${esc(m.w)}</i>${who(m.u)}${ro||m.u!==me.id?'':`<button data-dm="${k}">지우기</button>`}</li>`).join('')}</ul>${ro?'':'<button data-mm>말 남기기</button>'}
-${it.gs.length?`<details${dopen?' open':''}><summary>바코드 번호 보기</summary><ul>${it.gs.flatMap(g=>g.lots).map(L).join('')}</ul></details>`:''}<p></p><button class="p full" data-next>${FIN(s.s)?'다음 품목 하기':'목록으로'}</button>`;
+<p></p><button class="p full" data-next>${FIN(s.s)?'다음 품목 하기':'목록으로'}</button>`;
 }
 let dopen=false;document.addEventListener('toggle',e=>{if(e.target.tagName==='DETAILS')dopen=e.target.open},true);
 const help=()=>`<h1>이렇게 하세요</h1>${['내 <b>이름</b>을 누르고 <b>비밀번호</b>를 써요.','세고 싶은 것을 눌러요. 예: <b>완제품</b>','<b>품번</b>을 눌러요. 박스 태그에 있는 품번과 같은 것이에요.','박스를 세요. 화면과 <b>같으면 초록 "네, 맞아요"</b>를 눌러요. 끝!','<b>다르면 빨간 "달라요"</b>를 누르고 진짜 개수를 써요. 그리고 저장을 눌러요.','<b>모자라면</b> 있는 박스의 바코드를 다 찍어요. 번호가 잘 보이면 없는 박스 번호를 골라도 돼요.','<b>더 많으면</b> 바코드를 찍다가 빨간색이 나올 때까지만 해요. 그 박스가 더 있는 박스예요.','<b>"끝!"</b>이 나오면 다음 품목을 해요.'].map((t,i)=>`<div class="step"><b>${i+1}</b><div>${t}</div></div>`).join('')}<div class="box wa"><b>투입중</b>은 기계에 걸려 있는 것이에요. 그 기계에 가서 있는지, 개수가 맞는지 보고 눌러요.</div><div class="box"><b>잘못 눌렀어요</b><br>괜찮아요. "고치기"나 "취소"를 누르면 돼요.</div><div class="box"><b>인터넷이 끊겼어요</b><br>그냥 계속 하세요. 휴대폰에 저장했다가 연결되면 보내요. 화면을 닫지만 마세요.</div><button class="p full" data-back>알겠어요</button>`;
@@ -252,7 +253,7 @@ let buf='',bt=0;addEventListener('keydown',e=>{if(!cur||!me||page||cur.end||e.ct
 let au=false;
 async function admin(){
   const M=$('m');
-  if(!conn){M.innerHTML=`<h1 data-ad>처음 설정</h1><p>처음 한 번만 하면 됩니다. 데이터베이스 주소를 확인하고, 관리자 비밀번호를 새로 정하세요.</p><input class="big" id="dbu" style="font-size:18px" placeholder="https://....firebasedatabase.app" value="${esc(/^#setup:([\w-]+)$/.exec(location.hash)?.[1]||'')}"><p>관리자 비밀번호 (숫자 4자리 이상)</p><input class="big" id="pw" type="password" inputmode="numeric"><p></p><button class="p full" id="mk">만들기</button><p><button id="dm">연습용으로 둘러보기</button></p>`;
+  if(!conn){M.innerHTML=`<h1 data-ad>처음 설정</h1><div class="box wa"><b>직원이면 여기가 아니에요.</b><br>담당자에게 받은 QR이나 긴 주소로 다시 열어 주세요.</div><p>처음 한 번만 하면 됩니다. 데이터베이스 주소를 확인하고, 관리자 비밀번호를 새로 정하세요.</p><input class="big" id="dbu" style="font-size:18px" placeholder="https://....firebasedatabase.app" value="${esc(/^#setup:([\w-]+)$/.exec(location.hash)?.[1]||'')}"><p>관리자 비밀번호 (숫자 4자리 이상)</p><input class="big" id="pw" type="password" inputmode="numeric"><p></p><button class="p full" id="mk">만들기</button><p><button id="dm">연습용으로 둘러보기</button></p>`;
     $('dm').onclick=()=>{location.hash='demo';location.reload()};
     $('mk').onclick=async()=>{const p=$('pw').value.trim(),room=rid(28);if(p.length<4)return toast('비밀번호를 4자리 이상 써 주세요','bad');const L=dbs($('dbu').value);if(!L.length)return toast('데이터베이스 주소를 다시 확인해 주세요','bad');
       $('mk').disabled=true;toast('서버를 찾는 중이에요. 잠깐만 기다려 주세요');cfg={pw:await sha('1234')};const o={pin:await sha(p),cfg};let er='';
