@@ -186,7 +186,7 @@ function sweepEnd(it){const G=sw(it);if(!G)return;const L=G.flatMap(g=>g.lots.fi
   dlg(`<h2>안 찍은 LOT ${L.length}개는 실물이 없나요?</h2><p>실물 없음으로 저장합니다. 다른 창고에 있을 수 있으면 "더 찾아보기"를 누르세요.</p><div style="max-height:34dvh;overflow:auto"><ul>${L.map(o=>`<li><i>${esc(o.l)}<br>${num(o.q)}${ea(it)}</i></li>`).join('')}</ul></div>`,[['더 찾아보기','p',()=>{}],[`${L.length}개 실물 없음`,'r',()=>{const o={};for(const g of sw(it)||[])o[`c/${g.k}`]={[me.id]:{n:gst(g).ok,t:now()}};send(o,{a:'찍은 것만 있음',i:it.id,n:L.length});toast('저장했습니다','ok')}]])}
 function how(it,g){const x=gst(g),u=ut(it,g.q);if(x.over)dlg(`<h2>${x.over}${u} 초과</h2><p><b>관리자를 불러 주세요.</b> 바코드가 없는 박스는 관리자가 바로 발행해서 붙입니다. 붙인 뒤 바코드를 찍으세요. <b>빨간색</b>이 나오는 것이 초과 LOT입니다.</p>`,[['바코드 찍기','p',()=>cam()],['LOT 번호 입력','',()=>setTimeout(wr,50)],['나중에 하기','',()=>{}]]);
   else dlg(`<h2>${x.n-x.c}${u} 부족</h2><p>있는 박스를 모두 찍으면 없는 LOT이 자동으로 나옵니다.</p>`,[['바코드 찍기','p',()=>cam()],['없는 LOT 고르기','',()=>setTimeout(()=>pickLot(it,g),50)],['나중에 하기','',()=>{}]])}
-const wr=()=>dlg('<h2>LOT 번호를 입력하세요</h2><p>태그에 적힌 LOT 번호입니다.</p><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;if(!v.trim())return;const r=hit(v);$('sc').hidden?toast(r[1]+' '+r[2],r[0]==='wa'?'':r[0]):say(r)}],['취소','',()=>{}]]);
+const wr=()=>dlg('<h2>LOT 번호를 입력하세요</h2><p>태그에 적힌 LOT 번호입니다.</p><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;if(!v.trim())return;const r=hit(v);$('sc').hidden?toast(r[1]+(r[3]?' '+r[3]+' ':' ')+r[2],r[0]==='wa'?'':r[0]):say(r)}],['취소','',()=>{}]]);
 function pickLot(it,g){const x=gst(g),n=x.n-x.c,sel=new Set(g.lots.filter(o=>S.z?.[o.l]&&!seen(o.l)).map(o=>o.l));
   dlg(`<h2>없는 LOT ${n}개를 누르세요</h2><p>${num(g.q)}${ea(it)}짜리 · <b id="pc"></b></p><div id="pl">${g.lots.map(o=>`<button class="lot" data-l="${esc(o.l)}"${seen(o.l)?' disabled':''}>${esc(o.l.slice(0,-6))}<b>${esc(o.l.slice(-6))}</b><small>${seen(o.l)?'찍은 LOT':o.dt?'입고일 '+esc(o.dt):''}</small></button>`).join('')}</div>`,[['저장','g',()=>{if(gst(g).c!==x.c)return toast('그 사이 다른 사람이 수량을 바꿨습니다. 다시 해 주세요','bad');const o={};g.lots.forEach(l=>{if(sel.has(l.l))o[`z/${l.l}`]={u:me.id,t:now(),i:it.id};else if(S.z?.[l.l])o[`z/${l.l}`]=null});send(o,{a:'없는 LOT 고름',i:it.id,q:g.q,n:sel.size,w:[...sel].join(', ')});toast('저장했습니다','ok')}],['취소','',()=>{}]]);
   const up=()=>{$('pc').textContent=`${n}개 중 ${sel.size}개 선택`;$('db').firstChild.disabled=sel.size!==n;$('pl').querySelectorAll('.lot').forEach(b=>{b.classList.toggle('on',sel.has(b.dataset.l));b.setAttribute('aria-pressed',sel.has(b.dataset.l))})};up();
@@ -245,10 +245,12 @@ let ac;function beep(ok){try{ac??=new AudioContext();ac.resume?.();const o=ac.cr
 // LOT 9~11번째 글자 = 발행일(연·월·일, 36진수). 재고 파일의 가장 최근 발행일과 같거나 뒤면 새로 발행된 LOT으로 봄
 const fresh=l=>{const c=l.slice(8,11),[,m,d]=[...c].map(x=>parseInt(x,36));if(!LOT.test(l)||!(m>=1&&m<=12&&d>=1&&d<=31))return false;let x='';for(const k in lots){const e=k.slice(8,11);if(LOT.test(k)&&parseInt(e[1],36)<=12&&parseInt(e[2],36)<=31&&e>x)x=e}return!!x&&c>=x};
 const pick=raw=>{raw=String(raw).trim().toUpperCase();if(lots[raw])return raw;let l=(LOT.exec(raw)||[])[0];if(l&&!lots[l]&&lots[l.slice(1)])l=l.slice(1);return l};
-function hit(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
+const tag=l=>{const o=lots[l],it=o?o.it:byId[pre(l)];return(it?.p||'')+(o?` · ${num(o.q)}${ea(it)}`:'')}; // 품번 · 수량
+const hit=raw=>{const r=hit0(raw),l=pick(raw);if(l)r[3]=l;return r};
+function hit0(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
   const l=pick(raw);if(!l)return beep(0),['wa','LOT 바코드가 아닙니다','LOT 바코드를 찍으세요.'];
   const o=lots[l],it=o?o.it:byId[pre(l)],was=S.l?.[l],here=byId[open];
-  if(was){beep(0);return['wa','이미 찍은 LOT입니다',`${user(was.u)?.n||''} 님이 찍었습니다. ${it?.p||''}`]}
+  if(was){beep(0);return['wa','이미 찍은 LOT입니다',`${user(was.u)?.n||''} 님이 찍었습니다. ${tag(l)}`]}
   const lost=o&&(o.g?gone(o.it,o.g).includes(o):rst(o)==='n');
   send({[`l/${l}`]:{u:me.id,t:now(),i:it?it.id:'etc'},...(S.z?.[l]?{[`z/${l}`]:null}:{})},{a:'바코드',l});calc();beep(!!o);
   const t=here||it,s=t?.st,pg=s?.need?` ${s.got} / ${s.need}`:'';
@@ -262,7 +264,10 @@ function hit(raw){ // 결과: [색, 큰 글씨, 작은 글씨]
   if(o.mc)return['wa','투입중 LOT입니다',`${o.mc}에 투입된 ${it.p}입니다. 수량 확인도 꼭 눌러 주세요.`];
   return['ok',fin?'스캔 완료!':'찍혔습니다!'+pg,`${it.p} · ${num(o.q)}${ea(it)}${o.mc?` · 투입중(${o.mc})`:''}`]}
 let ms=null,det=null,loop=0,lastT=0,tor=false;
-const say=(r)=>{const x=$('sr');x.className=r[0];x.innerHTML=`<b>${esc(r[1])}</b>${esc(r[2])}`};
+const lot=l=>`${esc(l.slice(0,-6))}<em>${esc(l.slice(-6))}</em>`;
+const say=(r)=>{const x=$('sr'),l=r[3],o=lots[l],it=l&&(o?o.it:byId[pre(l)]),sub=l&&tag(l)?r[2].replace(tag(l),'').trim():r[2];x.className=r[0];
+  x.innerHTML=`<b>${esc(r[1])}</b>${l?`<dl>${it?`<dt>품번</dt><dd>${esc(it.p)}</dd>`:''}<dt>LOT</dt><dd>${lot(l)}</dd>${o?`<dt>수량</dt><dd>${num(o.q)}${ea(it)}</dd>`:''}</dl>`:''}${sub?`<span>${esc(sub)}</span>`:''}`;
+  if(l){x.classList.remove('new');void x.offsetWidth;x.classList.add('new')}};
 async function detector(){if(det)return det;const F=['code_128','code_39','qr_code','data_matrix','code_93','itf','codabar'];
   try{if(window.BarcodeDetector){const s=await BarcodeDetector.getSupportedFormats();if(s.includes('code_128')&&s.includes('qr_code'))return det=new BarcodeDetector({formats:F.filter(f=>s.includes(f))})}}catch{}
   const Z=window.ZXingWASM;await Z.prepareZXingModule({overrides:{locateFile:(p,x)=>p.endsWith('.wasm')?window.WASM||new URL('lib/zxing_reader.wasm',document.baseURI).href:x+p},fireImmediately:true});
@@ -310,7 +315,7 @@ $('ph').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)ret
 $('s1').onclick=()=>{const it=byId[open];dlg('<h2>바코드 인식이 안 됩니다</h2><p>밝은 곳에서 더 가까이 대 보세요. 그래도 안 되면 아래에서 고르세요.</p>',[['다시 찍기','p',()=>{}],...(it?[['바코드 훼손','r',()=>{send({[`x/${now()}${rid(4)}`]:{i:it.id,u:me.id,t:now()}},{a:'바코드 훼손',i:it.id});calc();const s=it.st;say(['wa','바코드 훼손으로 저장했습니다'+(s.need?` ${s.got} / ${s.need}`:''),'관리자를 불러 바코드를 재발행하세요.'])}]]:[]),['LOT 번호 직접 입력','',()=>setTimeout(()=>dlg('<h2>LOT 번호를 입력하세요</h2><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;v.trim()&&say(hit(v))}],['취소','',()=>{}]]),30)]])};
 // USB·블루투스 스캐너: 키보드처럼 들어옴. 한글 상태여도 e.code로 영문을 읽음
 let buf='',bt=0;addEventListener('keydown',e=>{if(!cur||!me||page||cur.end||e.ctrlKey||e.altKey||e.metaKey)return;const t=now();if(t-bt>500)buf='';bt=t;
-  if(/Enter/.test(e.code)){if(LOT.test(buf)){e.preventDefault();e.stopPropagation();const b=buf;buf='';if(want)return wanted(b);if(document.activeElement?.id==='q'){document.activeElement.value='';flt=''}if($('kp').open)$('kp').close();const r=hit(b);if($('sc').hidden){toast(r[1]+' '+r[2],r[0]==='wa'?'':r[0]);const o=lots[pick(b)];if(o&&!open&&!(o.mc&&kind==='@'))nav({kind:o.it.k,open:o.it.id});else draw();if(o?.mc)document.querySelector(`[data-ry="${o.l}"]`)?.closest('li').scrollIntoView({block:'center'})}else say(r)}buf='';return}
+  if(/Enter/.test(e.code)){if(LOT.test(buf)){e.preventDefault();e.stopPropagation();const b=buf;buf='';if(want)return wanted(b);if(document.activeElement?.id==='q'){document.activeElement.value='';flt=''}if($('kp').open)$('kp').close();const r=hit(b);if($('sc').hidden){toast(r[1]+(r[3]?' '+r[3]+' ':' ')+r[2],r[0]==='wa'?'':r[0]);const o=lots[pick(b)];if(o&&!open&&!(o.mc&&kind==='@'))nav({kind:o.it.k,open:o.it.id});else draw();if(o?.mc)document.querySelector(`[data-ry="${o.l}"]`)?.closest('li').scrollIntoView({block:'center'})}else say(r)}buf='';return}
   const m=/^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(e.code);if(m)buf+=m[1]||m[2]},true);
 
 // ================= 관리자
