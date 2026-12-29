@@ -100,6 +100,7 @@ const online=id=>Object.entries(U()).filter(([k,u])=>k!==me?.id&&u.i===id&&now()
 // ================= 화면
 let kind=null,open=null,page='',flt='',dr;const later=()=>{clearTimeout(dr);dr=setTimeout(draw,120)};
 function draw(f){
+  if(!$('sc').hidden&&!f){net();return calc()}
   net();const M=$('m'),keepY=scrollY,ae=document.activeElement;
   $('me').innerHTML=me&&cur?`<button class="me" data-out style="background:${color(user(me.id)||me)}">${esc(me.n)}</button>`:'';
   $('bk').hidden=!(page||open||kind);$('hp').hidden=page==='help';$('cam').hidden=!cur||!me||!!page||RO();
@@ -264,12 +265,25 @@ let ms=null,det=null,loop=0,lastT=0,tor=false;
 const say=(r)=>{const x=$('sr');x.className=r[0];x.innerHTML=`<b>${esc(r[1])}</b>${esc(r[2])}`};
 async function detector(){if(det)return det;const F=['code_128','code_39','qr_code','data_matrix','code_93','itf','codabar'];
   try{if(window.BarcodeDetector){const s=await BarcodeDetector.getSupportedFormats();if(s.includes('code_128')&&s.includes('qr_code'))return det=new BarcodeDetector({formats:F.filter(f=>s.includes(f))})}}catch{}
-  const B=window.BarcodeDetectionAPI;B.prepareZXingModule({overrides:{locateFile:(p,x)=>p.endsWith('.wasm')?window.WASM||new URL('lib/zxing_reader.wasm',document.baseURI).href:x+p}});return det=new B.BarcodeDetector({formats:F})}
+  const Z=window.ZXingWASM;await Z.prepareZXingModule({overrides:{locateFile:(p,x)=>p.endsWith('.wasm')?window.WASM||new URL('lib/zxing_reader.wasm',document.baseURI).href:x+p},fireImmediately:true});
+  // 사진은 꼼꼼하게, 카메라는 태그 바코드(Code128)만 빠르게
+  const all=['Code128','Code39','QRCode','DataMatrix','Code93','ITF','Codabar'],out=r=>r.map(x=>({rawValue:x.text}));
+  return det={soft:1,detect:async b=>out(await Z.readBarcodes(b,{formats:all,tryHarder:true,maxNumberOfSymbols:8})),
+    fast:async(im,wide)=>out(await Z.readBarcodes(im,wide?{formats:all,tryHarder:true,maxNumberOfSymbols:8}:{formats:['Code128'],tryHarder:true,tryRotate:false,tryInvert:false,tryDownscale:false,maxNumberOfSymbols:4}))}}
+// 초점이 덜 맞거나 손이 흔들린 바코드: 세로 4줄씩 평균 내고 가로로 또렷하게
+function sharp(im){const W=im.width,H=im.height>>2,s=im.data,o=new Uint8ClampedArray(W*H*4),g=new Float32Array(W),r=Math.max(3,Math.round(W/480));
+  for(let y=0;y<H;y++){for(let x=0;x<W;x++){let v=0;for(let k=0;k<4;k++)v+=s[((y*4+k)*W+x)*4+1];g[x]=v/4}
+    let t=0;for(let x=0;x<r;x++)t+=g[x];for(let x=0;x<W;x++){if(x+r<W)t+=g[x+r];if(x-r-1>=0)t-=g[x-r-1];const n=Math.min(W-1,x+r)-Math.max(0,x-r)+1,k=(y*W+x)*4;o[k]=o[k+1]=o[k+2]=g[x]+3*(g[x]-t/n);o[k+3]=255}}
+  return new ImageData(o,W,H)}
 async function cam(){
   if(RO())return;$('sc').hidden=false;$('cam').hidden=true;$('s1').hidden=!!want;const it=byId[open];
-  seenAt=new Map();nHit=0;tally();say(['','가까이 대고 하나씩 찍으세요','멀리서는 안 찍힙니다. 흐리게 보이면 조금만 떼세요.']);tor=false;$('s2').hidden=$('s4').hidden=true;try{ac??=new AudioContext();ac.resume()}catch{}
+  seenAt=new Map();nHit=0;tally();say(['','가까이 대고 하나씩 찍으세요','멀리서는 안 찍힙니다. 흐리게 보이면 한 뼘 정도 떼세요.']);tor=false;$('s2').hidden=$('s4').hidden=true;try{ac??=new AudioContext();ac.resume()}catch{}
   const me2=++loop;
-  try{detector().catch(()=>{});ms=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false,...(LS.get('cam')?{video:{deviceId:{ideal:LS.get('cam')},width:{ideal:1920},height:{ideal:1080}}}:{})})}
+  // 아이폰은 바코드 읽는 기능이 없어 직접 읽음. 화소를 높여야 가는 줄이 보임
+  const hi=!window.BarcodeDetector,size=hi?{width:{ideal:3840},height:{ideal:2160}}:{width:{ideal:1920},height:{ideal:1080}},open1=id=>navigator.mediaDevices.getUserMedia({video:{...(id?{deviceId:{exact:id}}:{facingMode:{ideal:'environment'}}),...size},audio:false});
+  try{detector().catch(()=>{});const id=LS.get('cam')||LS.get('cam2');try{ms=await open1(id)}catch(e){if(!id||e?.name==='NotAllowedError')throw e;LS.del('cam');LS.del('cam2');ms=await open1()}
+    // 가까이 대면 접사 렌즈로 자동으로 바뀌는 카메라(트리플·듀얼 와이드)가 있으면 그것을 씀
+    if(hi&&!LS.get('cam')&&!LS.get('cam2')&&me2===loop){const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput'),b=d.find(x=>/triple|트리플/i.test(x.label))||d.find(x=>/dual wide|듀얼 와이드/i.test(x.label));if(b&&b.deviceId!==ms.getVideoTracks()[0].getSettings().deviceId){const old=ms;try{old.getTracks().forEach(t=>t.stop());ms=await open1(b.deviceId);LS.set('cam2',b.deviceId)}catch{ms=await open1()}}}}
   catch(e){if(me2!==loop)return;say(['bad',e?.name==='NotAllowedError'?'카메라를 쓸 수 없습니다':'카메라가 안 켜집니다','아래 "사진으로 찍기"를 눌러도 됩니다. 카메라 허용을 물으면 "허용"을 누르세요.']);$('s2').hidden=false;$('s2').textContent='사진으로 찍기';$('s2').onclick=()=>$('ph').click();return}
   if(me2!==loop){ms.getTracks().forEach(t=>t.stop());return}
   const v=$('vd'),tr=ms.getVideoTracks()[0],cp=tr.getCapabilities?.()||{};v.srcObject=ms;await v.play().catch(()=>{});
@@ -277,16 +291,18 @@ async function cam(){
   if(cp.torch){$('s2').hidden=false;$('s2').textContent='불 켜기';$('s2').onclick=()=>{tor=!tor;tr.applyConstraints({advanced:[{torch:tor}]}).catch(()=>{});$('s2').textContent=tor?'불 끄기':'불 켜기'}}
   navigator.mediaDevices.enumerateDevices().then(d=>{d=d.filter(x=>x.kind==='videoinput');if(me2!==loop||d.length<2)return;$('s4').hidden=false;$('s4').onclick=()=>{const i=d.findIndex(x=>x.deviceId===tr.getSettings().deviceId);LS.set('cam',d[(i+1)%d.length].deviceId);const w=want;stopCam();want=w;cam()}}).catch(()=>{});
   try{wl=await navigator.wakeLock?.request('screen')}catch{}
-  const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});let D;try{D=await detector()}catch{say(['bad','바코드 읽기를 불러오지 못했습니다','인터넷을 확인하고 다시 눌러 주세요.']);return}
+  const c=document.createElement('canvas'),x=c.getContext('2d',{willReadFrequently:true});let D,nf=0;try{D=await detector()}catch{say(['bad','바코드 읽기를 불러오지 못했습니다','인터넷을 확인하고 다시 눌러 주세요.']);return}
   while(me2===loop){
-    try{if(v.videoWidth){const W=v.videoWidth,H=v.videoHeight,h=Math.round(H*.5);c.width=W;c.height=h;x.drawImage(v,0,Math.round(H*.2),W,h,0,0,W,h);
-      const r=await D.detect(c);if(me2!==loop)break;for(const b of r)got(b.rawValue)}}catch(e){}
-    await new Promise(r=>setTimeout(r,90))}
+    try{if(v.videoWidth){const W=v.videoWidth,H=v.videoHeight,w=Math.min(W,2160),up=H>W,h0=Math.round(H*(up?.36:.5)),h=Math.round(Math.min(h0*w/W,640));if(c.width!==w||c.height!==h){c.width=w;c.height=h}x.drawImage(v,0,Math.round(H*(up?.26:.2)),W,h0,0,0,w,h);
+      // 번갈아 읽음: 그대로 / 또렷하게. 가끔 다른 종류의 바코드도 확인
+      let r;if(D.soft){nf++;const im=x.getImageData(0,0,w,h);r=await D.fast(nf%2?im:sharp(im),nf%16===0);if(nf%16===0)r=r.length?r:await D.fast(im,1)}else r=await D.detect(c);if(me2!==loop)break;for(const b of r)got(b.rawValue)}}catch(e){}
+    await new Promise(r=>setTimeout(r,D.soft?12:60))}
 }
 let wl,seenAt=new Map(),nHit=0; // 한 화면에 바코드가 여러 개 보여도 하나씩 다 저장. 계속 보이는 것은 한 번만
 function got(raw){if(want)return wanted(raw);const t=now(),p=seenAt.get(raw);if(p&&t-p.t<2500&&p.d){p.t=t;return}
   if(!lots[pick(raw)]&&!(p&&t-p.t<2500)){seenAt.set(raw,{t,d:0});return} // 목록에 없는 값은 두 번 똑같이 읽혀야 인정
-  seenAt.set(raw,{t,d:1});const l=pick(raw),had=S.l?.[l];if(had&&t-lastT<1500)return;lastT=t;const r=hit(raw);if(!had&&l){nHit++;tally()}say(r);$('fr').className='hit';setTimeout(()=>$('fr').className='',500)}
+  const l=pick(raw),had=S.l?.[l];if(had&&t-lastT<700)return;seenAt.set(raw,{t,d:1}); // 방금 찍은 안내를 덮지 않게 잠깐만 미룸
+  lastT=t;const r=hit(raw);if(!had&&l){nHit++;tally()}say(r);$('fr').className='hit';setTimeout(()=>$('fr').className='',500)}
 const tally=()=>{$('sm').textContent=byId[open]?byId[open].p:nHit?`이번에 ${nHit}개 찍음`:'가까이서 하나씩 찍으세요'};
 function stopCam(){want=null;loop++;ms?.getTracks().forEach(t=>t.stop());ms=null;$('vd').srcObject=null;$('sc').hidden=true;wl?.release?.().catch(()=>{});draw()}
 $('cb').onclick=cam;$('s3').onclick=stopCam;
