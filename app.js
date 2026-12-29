@@ -74,7 +74,6 @@ function build(rows){
     let it=byId[id];if(!it){it=byId[id]={id,p,nm,k,g:{},run:[],lots:[]};items.push(it)}
     const o={l,q,wh,dt,mc,it};lots[l]=o;it.lots.push(o);
     if(mc)it.run.push(o);else{const g=it.g[q]??={k:id+'_'+String(q).replace('.','-'),q,lots:[]};o.g=g;g.lots.push(o)}}
-  const dv=r=>Date.parse(r[6])||0,top=rows.reduce((a,r)=>Math.max(a,dv(r)),0);for(const i of items){const v=i.lots.map(o=>Date.parse(o.dt)||0);i.old=v.includes(0)?-1:Math.round((top-Math.max(...v))/864e5)}
   items.sort((a,b)=>a.p.localeCompare(b.p,'ko'));for(const i of items){i.gs=Object.values(i.g).sort((a,b)=>b.lots.length-a.lots.length||b.q-a.q)}
 }
 const unit=(it,q)=>{if(it.k==='원자재')return'코일';if(it.k==='블랭크')return'빠레트';if(it.k===SB&&!/ PJ(-|$)/.test(it.p))return'박스';const e=(cfg.mst?.box||[]).find(x=>x[0]===it.p);const m=e?.[1];return m===undefined||m<0&&q<=-m?'개 용기':q>Math.abs(m)?'빠레트':'박스'};
@@ -111,14 +110,14 @@ function draw(f){
   if(!cur)return void(M.innerHTML=`<h1>아직 시작 전이에요</h1><p>담당자가 재고 파일을 올리면 자동으로 시작됩니다. 이 화면을 켜 두세요.</p><p><button data-p="admin">관리자</button></p>`);
   if(!me)return M.querySelector('.tm')&&!f?0:void(M.innerHTML=`<h1>이름을 누르세요</h1>${team().length?`<div class="tm">${team().map(([id,n])=>`<button data-u="${esc(id)}" style="--c:${color(mem(id))}">${esc(n)}<small>${esc(id)}</small></button>`).join('')}</div><p class="mut">사람마다 색깔이 정해져 있어요. 누가 셌는지 색깔로 보여요.</p>`:'<p class="tm">아직 명단이 없어요. 담당자에게 말해 주세요.</p>'}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`);
   calc();const it=byId[open];
-  if(it)M.innerHTML=item(it);else if(kind){if(ae?.id==='q'){$('ls').innerHTML=list();return}M.innerHTML=`<h1>${kind==='!'?'다른 박스 찾을 품목':kind==='%'?'찍다가 만 품목':kind==='^'?'센 뒤에 바뀐 품목':kind==='~'?'오래 안 움직인 품목':kind==='@'?'투입중 (설비별)':kind}</h1><input class="big" id="q" type="search" autocomplete="off" placeholder="품번 숫자로 찾기" value="${esc(flt)}"><div id="ls">${list()}</div>`}
+  if(it)M.innerHTML=item(it);else if(kind){if(ae?.id==='q'){$('ls').innerHTML=list();return}M.innerHTML=`<h1>${kind==='!'?'다른 박스 찾을 품목':kind==='%'?'찍다가 만 품목':kind==='^'?'센 뒤에 바뀐 품목':kind==='@'?'투입중 (설비별)':kind}</h1><input class="big" id="q" type="search" autocomplete="off" placeholder="품번 숫자로 찾기" value="${esc(flt)}"><div id="ls">${list()}</div>`}
   else M.innerHTML=home();
   scrollTo(0,keepY);
 }
 function home(){
-  const on=Object.entries(U()).filter(([,u])=>now()-u.t<180000).map(([k])=>k),all=items.filter(i=>FIN(i.st.s)).length,bad=items.filter(i=>i.st.s==='scan').length,rn=items.reduce((a,i)=>a+i.run.length,0),rl=items.reduce((a,i)=>a+i.st.rl,0),pt=items.filter(sw).length,mv=items.filter(moved).length,sl=items.filter(still).length;
+  const on=Object.entries(U()).filter(([,u])=>now()-u.t<180000).map(([k])=>k),all=items.filter(i=>FIN(i.st.s)).length,bad=items.filter(i=>i.st.s==='scan').length,rn=items.reduce((a,i)=>a+i.run.length,0),rl=items.reduce((a,i)=>a+i.st.rl,0),pt=items.filter(sw).length,mv=items.filter(moved).length;
   return`<div id="pp">지금 들어와 있는 사람 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>이제 고칠 수 없어요.</div>'+(fbDone()?'<div class="box ok"><b>의견 고맙습니다.</b></div>':'<button class="p full" data-p="fb">써 보니 어땠나요?</button>'):''}<h1>무엇을 셀까요?</h1><div class="bar"><i style="width:${all/items.length*100}%"></i></div><p class="mut">${items.length}개 중 ${all}개 끝났어요</p>
-${bad?`<button class="r full" data-k="!">다른 박스 찾을 품목 ${bad}개</button>`:''}<div class="kinds">${KN.map(k=>{const a=items.filter(i=>i.k===k),d=a.filter(i=>FIN(i.st.s)).length;return a.length?`<button data-k="${k}" class="${d===a.length?'fin':''}">${k}<small>${d===a.length?'다 했어요':`${a.length-d}개 남음`}</small><span class="bar"><i style="width:${d/a.length*100}%"></i></span></button>`:''}).join('')}</div>${mv?`<button class="r full" style="margin-top:14px" data-k="^">센 뒤에 바뀐 품목 ${mv}개</button>`:''}${pt?`<button class="full rn" data-k="%">찍다가 만 품목 ${pt}개<small>안 찍은 박스가 있는지 확인하기</small></button>`:''}${sl&&!cur.end?`<button class="full rn sl" data-k="~">오래 안 움직인 품목 ${sl}개<small>7일 넘게 새로 안 들어온 것. 미리 세기 좋아요</small></button>`:''}${rn?`<button class="full rn" data-k="@">투입중 ${rn}개<small>${rl?`설비에 가서 확인하기 · ${rl}개 남음`:'다 봤어요'}</small></button>`:''}<p style="margin-top:28px" class="ft"><button data-p="fb">의견 남기기</button> <button data-p="admin">관리자</button></p>`;
+${bad?`<button class="r full" data-k="!">다른 박스 찾을 품목 ${bad}개</button>`:''}<div class="kinds">${KN.map(k=>{const a=items.filter(i=>i.k===k),d=a.filter(i=>FIN(i.st.s)).length;return a.length?`<button data-k="${k}" class="${d===a.length?'fin':''}">${k}<small>${d===a.length?'다 했어요':`${a.length-d}개 남음`}</small><span class="bar"><i style="width:${d/a.length*100}%"></i></span></button>`:''}).join('')}</div>${mv?`<button class="r full" style="margin-top:14px" data-k="^">센 뒤에 바뀐 품목 ${mv}개</button>`:''}${pt?`<button class="full rn" data-k="%">찍다가 만 품목 ${pt}개<small>안 찍은 박스가 있는지 확인하기</small></button>`:''}${rn?`<button class="full rn" data-k="@">투입중 ${rn}개<small>${rl?`설비에 가서 확인하기 · ${rl}개 남음`:'다 봤어요'}</small></button>`:''}<p style="margin-top:28px" class="ft"><button data-p="fb">의견 남기기</button> <button data-p="admin">관리자</button></p>`;
 }
 const mcs=i=>{const m={};i.run.forEach(o=>m[o.mc]=(m[o.mc]||0)+1);return Object.entries(m).map(([k,n])=>`${esc(k)} ${n}개`).join(', ')};
 const runRow=(o,t)=>{const a=rst(o),m=S.l?.[o.l]||S.z?.[o.l],e=ea(o.it),dis=RO()?' disabled':'';
@@ -127,8 +126,8 @@ function runs(){const f=flt.trim().toUpperCase().replace(/[\s-]/g,''),m={};for(c
   return Object.keys(m).sort((a,b)=>a.localeCompare(b,'ko')).map(k=>`<div class="box wa mc"><b>${esc(k)}</b> <span class="st">${(n=>n?`${m[k].length}개 중 ${n}개 남음`:'다 봤어요')(m[k].filter(o=>!rok(o)).length)}</span><ul>${m[k].map(o=>runRow(o,o.it.p)).join('')}</ul></div>`).join('')||'<p>찾는 것이 없어요.</p>'}
 function list(){
   if(kind==='@')return runs();
-  const f=flt.trim().toUpperCase().replace(/[\s-]/g,'');let a=kind==='~'?items.filter(still).sort((x,y)=>KN.indexOf(x.k)-KN.indexOf(y.k)||x.p.localeCompare(y.p,'ko')):kind==='^'?items.filter(moved):kind==='%'?items.filter(sw):kind==='!'?items.filter(i=>i.st.s==='scan'):items.filter(i=>i.k===kind);if(f)a=a.filter(i=>(i.p+i.nm).toUpperCase().replace(/[\s-]/g,'').includes(f));
-  const c=i=>{const o=online(i.id),t=i.gs.map(g=>`${num(g.q)}${ea(i)} × ${g.lots.length}`);return`<button class="it ${i.st.s}" data-i="${i.id}"><b>${esc(i.p)}</b>${kind==='~'?`<span class="st">${i.k}</span> <span>${i.old}일째 새로 안 들어옴</span><br>`:''}${moved(i)?`<span class="mvt">${mvt(i)}</span><br>`:''}<span>${t.slice(0,3).join(', ')}${t.length>3?` 외 ${t.length-3}가지`:''}${i.run.length?`${t.length?', ':''}투입중: ${mcs(i)}`:''}</span><br><span class="st">${SL[i.st.s]}${i.st.s==='scan'?` ${i.st.got}/${i.st.need}`:''}</span> ${i.st.by.map(who).join(' ')}${o.length?` <span class="st">지금 보는 사람</span> ${o.map(who).join(' ')}`:''}</button>`};
+  const f=flt.trim().toUpperCase().replace(/[\s-]/g,'');let a=kind==='^'?items.filter(moved):kind==='%'?items.filter(sw):kind==='!'?items.filter(i=>i.st.s==='scan'):items.filter(i=>i.k===kind);if(f)a=a.filter(i=>(i.p+i.nm).toUpperCase().replace(/[\s-]/g,'').includes(f));
+  const c=i=>{const o=online(i.id),t=i.gs.map(g=>`${num(g.q)}${ea(i)} × ${g.lots.length}`);return`<button class="it ${i.st.s}" data-i="${i.id}"><b>${esc(i.p)}</b>${moved(i)?`<span class="mvt">${mvt(i)}</span><br>`:''}<span>${t.slice(0,3).join(', ')}${t.length>3?` 외 ${t.length-3}가지`:''}${i.run.length?`${t.length?', ':''}투입중: ${mcs(i)}`:''}</span><br><span class="st">${SL[i.st.s]}${i.st.s==='scan'?` ${i.st.got}/${i.st.need}`:''}</span> ${i.st.by.map(who).join(' ')}${o.length?` <span class="st">지금 보는 사람</span> ${o.map(who).join(' ')}`:''}</button>`};
   const L=a.filter(i=>!FIN(i.st.s)),D=a.filter(i=>FIN(i.st.s));return(L.length?`<h3>남은 것 ${L.length}개</h3>${L.map(c).join('')}`:a.length?'<div class="box ok"><b>여기는 다 했어요!</b></div>':'<p>찾는 품목이 없어요.</p>')+(D.length?`<h3>끝난 것 ${D.length}개</h3>${D.map(c).join('')}`:'')}
 function item(it){
   const s=it.st,ro=RO()?' disabled':'',o=online(it.id),memo=Object.entries(S.m?.[it.id]||{}).sort((a,b)=>a[1].t-b[1].t);
@@ -208,7 +207,7 @@ $('m').addEventListener('click',e=>{
   else if(d.dm)send({[`m/${it.id}/${d.dm}`]:null});
   else if(d.qty){const o=lots[d.qty];pad('이 박스에 진짜 몇 개 있어요?',`${o.l} · 컴퓨터에는 ${num(o.q)}${ea(it)}`,n=>{send({[`l/${o.l}`]:{u:me.id,t:now(),i:it.id,q:n}},{a:'수량 수정',l:o.l,n});toast('저장했어요','ok')})}
   else if(d.mm!==undefined){dlg(`<h2>남길 말을 써 주세요</h2><textarea id="mt" rows="3"></textarea>`,[['저장','g',()=>memoTo(it,$('mt').value.trim())],['취소','',()=>{}]])}
-  else if(d.next!==undefined){const a=items.filter(i=>(kind==='~'?still(i):kind==='^'?moved(i):kind==='%'?sw(i):kind==='!'?i.st.s==='scan':i.k===it.k)&&!FIN(i.st.s)&&i.id!==it.id),n=(kind==='~'?a.find(i=>i.k===it.k&&i.p.localeCompare(it.p,'ko')>0):a.find(i=>i.p.localeCompare(it.p,'ko')>0))||a[0];if(FIN(it.st.s)&&n){history.replaceState({page:'',kind,open:n.id},'');apply(history.state)}else history.back()}
+  else if(d.next!==undefined){const a=items.filter(i=>(kind==='^'?moved(i):kind==='%'?sw(i):kind==='!'?i.st.s==='scan':i.k===it.k)&&!FIN(i.st.s)&&i.id!==it.id),n=a.find(i=>i.p.localeCompare(it.p,'ko')>0)||a[0];if(FIN(it.st.s)&&n){history.replaceState({page:'',kind,open:n.id},'');apply(history.state)}else history.back()}
 });
 let tt;function toast(t,c=''){const x=$('to');x.hidden=false;x.className=c;x.textContent=t;clearTimeout(tt);tt=setTimeout(()=>x.hidden=true,3000)}
 function dlg(h,bs){$('dt').innerHTML=h;const B=$('db');B.innerHTML='';bs.forEach(([t,c,f])=>{const b=document.createElement('button');b.className=c+' full';b.style.marginTop='10px';b.textContent=t;b.onclick=()=>{const r=f;$('ds').close();r()};B.append(b)});if(!$('ds').open)$('ds').showModal()}
@@ -332,8 +331,6 @@ function merge(rows){
   return{del,keep,re}}
 const mvt=i=>{const g=S.g[i.id];return'센 뒤에 '+[g.o&&`${g.o}개 나감`,g.n&&`${g.n}개 들어옴`,g.c&&`${g.c}개 수량·투입 바뀜`].filter(Boolean).join(', ')};
 const moved=i=>S.g?.[i.id]&&!FIN(i.st.s);
-// 새로 들어온 지 7일이 넘고 투입중이 없는 품목. 나간 날짜는 파일에 없어서 알 수 없음
-const still=i=>!FIN(i.st.s)&&!i.run.length&&i.old>=7;
 function diffs(){const r=[],nm=u=>user(u)?.n||'';for(const it of items){const s=it.st;for(const o of it.run)if(rst(o)==='n')r.push(['투입중인데 없음',it.k,it.p,it.nm,o.l,o.q,0,o.mc,nm(S.z[o.l].u)]);for(const g of it.gs)for(const o of gone(it,g))r.push(['실물 없음',it.k,it.p,it.nm,o.l,o.q,0,o.wh,S.z?.[o.l]?nm(S.z[o.l].u):cby(g).map(nm).join(', ')]);
   for(const o of it.lots){const m=S.l?.[o.l];if(m&&m.q!=null&&m.q!==o.q)r.push([o.mc?'투입중 수량 다름':'수량 다름',it.k,it.p,it.nm,o.l,o.q,m.q,o.mc||o.wh,nm(m.u)])}
   for(const l of EX[it.id]||[])r.push(['전산 없음',it.k,it.p,it.nm,l,'','','',nm(S.l[l].u)]);for(const k of XR[it.id]||[])r.push(['태그 못 읽음',it.k,it.p,it.nm,'','','','',nm(S.x[k].u)])}
