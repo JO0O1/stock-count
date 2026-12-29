@@ -267,7 +267,7 @@ let ms=null,det=null,loop=0,lastT=0,tor=false;
 const lot=l=>`${esc(l.slice(0,-6))}<em>${esc(l.slice(-6))}</em>`;
 const say=(r)=>{const x=$('sr'),l=r[3],o=lots[l],it=l&&(o?o.it:byId[pre(l)]),sub=l&&tag(l)?r[2].replace(tag(l),'').trim():r[2];x.className=r[0];
   x.innerHTML=`<b>${esc(r[1])}</b>${l?`<dl>${it?`<dt>품번</dt><dd>${esc(it.p)}</dd>`:''}<dt>LOT</dt><dd>${lot(l)}</dd>${o?`<dt>수량</dt><dd>${num(o.q)}${ea(it)}</dd>`:''}</dl>`:''}${sub?`<span>${esc(sub)}</span>`:''}`;
-  if(l){x.classList.remove('new');void x.offsetWidth;x.classList.add('new')}};
+  if(r[0]){const f=$('fl');f.className='';void f.offsetWidth;f.className=r[0]}};
 async function detector(){if(det)return det;const F=['code_128','code_39','qr_code','data_matrix','code_93','itf','codabar'];
   try{if(window.BarcodeDetector){const s=await BarcodeDetector.getSupportedFormats();if(s.includes('code_128')&&s.includes('qr_code'))return det=new BarcodeDetector({formats:F.filter(f=>s.includes(f))})}}catch{}
   const Z=window.ZXingWASM;await Z.prepareZXingModule({overrides:{locateFile:(p,x)=>p.endsWith('.wasm')?window.WASM||new URL('lib/zxing_reader.wasm',document.baseURI).href:x+p},fireImmediately:true});
