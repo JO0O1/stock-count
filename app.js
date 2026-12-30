@@ -377,8 +377,8 @@ ${conn.demo?'':`<h3>직원에게 보낼 주소</h3><div id="qr"></div><p style="
   if(!conn.demo&&window.qrcode){const q=qrcode(0,'M');q.addData(linkOf(conn));q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:4,scalable:true});$('cp').onclick=()=>navigator.clipboard.writeText(linkOf(conn)).then(()=>toast('복사했습니다','ok'),()=>toast('주소를 길게 눌러 복사해 주세요','bad'))}
   $('ts').onclick=async()=>{const a=$('tu').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=/^(\w+)\s+(.+)$/.exec(l);return m&&[m[1],m[2].trim()]});if(!a.length||a.includes(null)||new Set(a.map(x=>x&&x[0])).size!==a.length)return toast('아이디와 이름을 다시 확인해 주세요. 같은 아이디는 두 번 쓸 수 없습니다','bad');try{await patch({'cfg/users':a});cfg.users=a;setMe();$('tu').blur();toast('명단을 저장했습니다','ok')}catch{toast('저장하지 못했습니다','bad')}};
   if($('dgs'))$('dgs').onchange=async e=>{const k=e.target.dataset.dg,v=e.target.value,was=dong(k),a=[...(cfg.dong||[]).filter(x=>x[0]!==k),[k,v]];try{await patch({'cfg/dong':a});cfg.dong=a;LS.set('base',{room:conn.room,cur,cfg,stock});toast(`${k}: ${dn(v)}으로 저장했습니다`,'ok')}catch{e.target.value=was;toast('저장하지 못했습니다','bad')}};
-  dhtml='';dashUI();bkUI();$('rf').onclick=()=>draw(1);$('f').onchange=e=>upload([...e.target.files]);
-  if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없고, 첫 화면에 의견 남기기가 크게 나옵니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};await patch({cur:c});cur=c;draw(1);if(c.end)dlg('<h2>마감했습니다</h2><p>최종 결과와 사진을 백업 파일로 받아 두세요.</p>',[['백업 파일 받기','g',()=>bkFile()],['나중에 하기','',()=>{}]])}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
+  dhtml='';dashUI();bkUI();$('rf').onclick=()=>draw(1);$('f').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)upload(fs)};
+  if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없고, 첫 화면에 의견 남기기가 크게 나옵니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};curSame(await getp('cur'));await patch({cur:c});cur=c;draw(1);if(c.end)dlg('<h2>마감했습니다</h2><p>최종 결과와 사진을 백업 파일로 받아 두세요.</p>',[['백업 파일 받기','g',()=>bkFile()],['나중에 하기','',()=>{}]])}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
 }
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('jaego'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 function parse(ab){
@@ -391,11 +391,10 @@ async function upload(fs){
   try{let rows,g;for(const f of fs){if(/\.json$/i.test(f.name)){g=JSON.parse(await f.text());if(!Array.isArray(g.list)||!Array.isArray(g.box))throw Error('품목기준 파일이 아닙니다.')}else rows=parse(await f.arrayBuffer())}
     if(g&&!rows){cfg={...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})};await patch({cfg});if(cur){build(stock)}toast('품목기준을 저장했습니다','ok');return draw(1)}if(!rows)return;
     const mst=g?{...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})}:null,mcs=[...new Set([...(cfg.mcs||[]),...rows.mcs])],addCfg=o=>{if(mst)o.cfg={...mst,mcs};else o['cfg/mcs']=mcs};
-    const fresh=()=>bkGate(()=>dlg(`<h2>처음부터 새로 시작할까요?</h2><p>${num(rows.length)}개 LOT. 모든 휴대폰이 새 조사로 바뀝니다. ${cur?'<b>지금까지 조사한 결과는 화면에서 사라집니다.</b> 되돌리려면 관리자 화면의 "복원하기"를 쓰세요.':''}</p>`,[['시작하기','p',async()=>{try{const n=new Date(),z=x=>String(x).padStart(2,'0'),c={sid:rid(10),name:`${n.getFullYear()}-${z(n.getMonth()+1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`,at:now()};
-      const o={['stock/'+c.sid]:JSON.stringify(rows),cur:c};addCfg(o);await patch(await bkPast(o));page='admin';await load(c);draw(1);toast('시작했습니다','ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['취소','',()=>{}]]));
+    const fresh=()=>bkGate(()=>dlg(`<h2>처음부터 새로 시작할까요?</h2><p>${num(rows.length)}개 LOT. 모든 휴대폰이 새 조사로 바뀝니다. ${cur?'<b>지금까지 조사한 결과는 화면에서 사라집니다.</b> 되돌리려면 관리자 화면의 "복원하기"를 쓰세요.':''}</p>`,[['시작하기','p',()=>{const n=new Date(),z=x=>String(x).padStart(2,'0');bkFresh({sid:rid(10),name:`${n.getFullYear()}-${z(n.getMonth()+1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`,at:now()},rows,addCfg,fresh)}],['취소','',()=>{}]]));
     calc();if(!cur||cur.end||now()-cur.at>10*864e5||!items.some(i=>i.st.by.length))return fresh();
     if(!live||out.length)return toast('인터넷 연결을 확인하고 다시 해 주세요','bad');
-    const m0=merge(rows);dlg(`<h2>미리 조사한 결과를 남길까요?</h2><p>재고가 그대로인 <b>${m0.keep}개 품목은 조사 결과를 남기고</b>, 조사 후 재고가 변동된 <b>${m0.re}개 품목만 재조사</b>로 표시합니다.</p>`,[['조사 결과는 두고 재고만 갱신','p',async()=>{try{calc();const m=merge(rows),b=`s/${cur.sid}/`,c={...cur,rev:(cur.rev||0)+1},o={['stock/'+cur.sid]:JSON.stringify(rows),cur:c};addCfg(o);for(const k in m.del)o[b+k]=m.del[k];await patch(o);page='admin';await load(c);draw(1);toast(`갱신했습니다. ${m.keep}개는 그대로, ${m.re}개는 재조사`,'ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['먼저 백업 파일 받기','',()=>setTimeout(()=>bkFile(()=>upload(fs)),50)],['처음부터 새로 시작','r',()=>setTimeout(fresh,50)],['취소','',()=>{}]])
+    const m0=merge(rows);dlg(`<h2>미리 조사한 결과를 남길까요?</h2><p>재고가 그대로인 <b>${m0.keep}개 품목은 조사 결과를 남기고</b>, 조사 후 재고가 변동된 <b>${m0.re}개 품목만 재조사</b>로 표시합니다.</p>`,[['조사 결과는 두고 재고만 갱신','p',async()=>{try{calc();const m=merge(rows),b=`s/${cur.sid}/`,c={...cur,rev:(cur.rev||0)+1},o={['stock/'+cur.sid]:JSON.stringify(rows),cur:c};addCfg(o);for(const k in m.del)o[b+k]=m.del[k];curSame(await getp('cur'));await patch(o);page='admin';await load(c);draw(1);toast(`갱신했습니다. ${m.keep}개는 그대로, ${m.re}개는 재조사`,'ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['먼저 백업 파일 받기','',()=>setTimeout(()=>bkFile(()=>upload(fs)),50)],['처음부터 새로 시작','r',()=>setTimeout(fresh,50)],['취소','',()=>{}]])
   }catch(e){$('fe').textContent=e.message}}
 // 관리자가 가서 바코드를 확인하거나 새로 붙일 박스
 function calls(){const L=[];for(const it of items){it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push([it,`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,cby(g)])});for(const l of EX[it.id]||[])L.push([it,`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);for(const k of XR[it.id]||[])L.push([it,'바코드 훼손',[S.x[k].u],k])}for(const k of XR.etc||[])L.push([{p:'품목 모름'},'바코드 훼손',[S.x[k].u],k]);for(const l of EX.etc||[])L.push([{p:'품목 모름'},`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);
@@ -470,12 +469,14 @@ const bkCh=(a,b)=>Object.keys(BKP).filter(k=>a?.[k]!==b[k]).map(k=>BKP[k]);
 // 내용은 빼고 번호만 받음 (사진을 다 받지 않아도 됨)
 const keys=async p=>{if(conn.demo)return await getp(p)||{};return await rq(p,null,'?shallow=true')||{}};
 // 서버의 지금 상태. full이면 작업 기록 내용까지
-async function bkLook(full){const i=cur.sid,[c,stock,s,h,pic,g]=await Promise.all([getp('cur'),getp('stock/'+i),getp('s/'+i),full?getp('h/'+i):keys('h/'+i),keys('pic/'+i),getp('cfg')]);
-  if(c?.sid!==i)throw Error('그 사이 다른 조사로 바뀌었습니다. "새로 보기"를 누르고 다시 하세요.');if(!stock)throw Error('서버에서 재고를 읽지 못했습니다.');return{cur:c,end:c.end,stock,s:s||{},h:h||{},pic,cfg:g||{}}}
+async function bkLook(full,i=cur.sid,past){const[c,stock,s,h,pic,g]=await Promise.all([getp('cur'),getp('stock/'+i),getp('s/'+i),full?getp('h/'+i):keys('h/'+i),keys('pic/'+i),getp('cfg')]);
+  if(!past)curSame(c);if(!stock)throw Error('서버에서 재고를 읽지 못했습니다.');return{cur:c,end:c.end,stock,s:s||{},h:h||{},pic,cfg:g||{}}}
 const bkN=(s,st)=>({r:(()=>{try{return JSON.parse(st).length}catch{return 0}})(),c:Object.keys(s?.c||{}).length,l:Object.keys(s?.l||{}).length,z:Object.keys(s?.z||{}).length,x:Object.keys(s?.x||{}).length,p:Object.values(s?.x||{}).filter(x=>x.p).length});
 const bkHas=s=>['c','l','z','x','m','f'].some(k=>s?.[k]&&Object.keys(s[k]).length);
 const bkT=t=>new Date(t).toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
 const bkTxt=n=>`재고 LOT <b>${num(n.r)}개</b> · 수량 입력 <b>${num(n.c)}칸</b> · 확인한 LOT <b>${num(n.l)}개</b> · 실물 없음 <b>${num(n.z)}개</b> · 바코드 훼손 <b>${num(n.x)}개</b> (사진 ${num(n.p)}장)`;
+// 다른 관리자가 이미 다른 조사로 바꿨으면 멈춤
+const curSame=c=>{if((c?.sid||'')!==(cur?.sid||''))throw Error('그 사이 다른 조사로 바뀌었습니다. "새로 보기"를 누르고 다시 하세요.')};
 let bkBusy=false;const bkErr=e=>e.status||/TypeError|AbortError/.test(e.name)?'인터넷 연결을 확인해 주세요.':e.message;
 
 // 서버에 있는 지금 조사를 통째로 읽음. 화면이 아니라 서버 것을 백업해야 모두의 결과가 들어감
@@ -501,17 +502,26 @@ async function bkFile(done){
 // 화면 표시는 이미 받아 둔 결과로 비교하고(통신량 절약), 새로 시작할 때는 서버에서 다시 받아 비교함
 async function bkState(mine){const[d,b]=await Promise.all([mine?Promise.all([keys('h/'+cur.sid),keys('pic/'+cur.sid)]).then(([h,pic])=>({s:S,stock:JSON.stringify(stock),end:cur.end,h,pic,cfg})):bkLook(),getp('bk/'+cur.sid)]);
   const ch=b?bkCh(b.sig,await bkSig(d)):[];return{b,ch,n:bkN(d.s,d.stock),k:!bkHas(d.s)&&!Object.keys(d.h).length&&!Object.keys(d.pic).length?'none':!b?'no':b.miss||ch.length?'old':'ok'}}
-// 처음부터 새로 시작하기 전에 반드시 거침
-async function bkGate(next){if(!cur)return next();let r;
-  if(out.length||pq.length)return toast('아직 보내는 중인 것이 있습니다. 위에 "저장됨"이 나오면 다시 하세요','bad');
-  try{r=await bkState()}catch(e){return toast(bkErr(e),'bad')}
-  if(r.k==='none'||r.k==='ok')return next();
-  dlg(`<h2>먼저 백업하세요</h2><p>${r.k==='no'?'지금 조사는 아직 백업하지 않았습니다.':r.b.miss?'지난 백업에 빠진 사진이 있습니다.':`마지막 백업(${bkT(r.b.t)}) 뒤에 바뀐 내용이 있습니다. (${r.ch.join(', ')})`} 백업해야 새로 시작할 수 있습니다.</p><p>${bkTxt(r.n)}</p>`,[['백업 파일 받기','g',()=>bkFile(next)],['취소','',()=>{}]])}
+// 처음부터 새로 시작하기 전에 반드시 거침. 확인창을 열 때 한 번, "시작하기"를 누른 뒤 바꾸기 직전에 한 번 더 봄
+const bkWait=()=>{if(out.length||pq.length)throw Error('아직 보내는 중인 것이 있습니다. 위에 "저장됨"이 나오면 다시 하세요.')};
+function bkNeed(r,next){dlg(`<h2>먼저 백업하세요</h2><p>${r.k==='no'?'지금 조사는 아직 백업하지 않았습니다.':r.b.miss?`마지막 백업에 사진 ${r.b.miss}장이 빠져 있습니다. 찍은 휴대폰을 인터넷에 연결한 뒤 다시 백업하세요. 사진을 살릴 수 없으면 그 바코드 훼손 기록을 지우고 백업하세요.`:`마지막 백업(${bkT(r.b.t)}) 뒤에 바뀐 내용이 있습니다. (${r.ch.join(', ')})`} 백업해야 새로 시작할 수 있습니다.</p><p>${bkTxt(r.n)}</p>`,[['백업 파일 받기','g',()=>bkFile(next)],['취소','',()=>{}]])}
+async function bkGate(next){if(!cur)return next();let r;try{bkWait();r=await bkState()}catch(e){return toast(bkErr(e),'bad')}
+  if(r.k==='none'||r.k==='ok')next();else bkNeed(r,next)}
+// 새 재고를 먼저 올려 두고, 서버의 백업 상태를 마지막으로 확인한 다음 바로 바꿈. 그 사이가 짧을수록 다른 사람 입력과 겹치지 않음
+async function bkFresh(c,rows,addCfg,again){let sw=false;const k='stock/'+c.sid,drop=()=>patch({[k]:null}).catch(()=>{});
+  try{bkWait();toast('올리는 중입니다');await patch({[k]:JSON.stringify(rows)});const o=await bkPast({cur:c});addCfg(o);bkWait();
+    if(cur){const r=await bkState();if(r.k!=='none'&&r.k!=='ok'){drop();return bkNeed(r,again)}}else curSame(await getp('cur'));
+    sw=true;await patch(o);page='admin';await load(c);draw(1);toast('시작했습니다','ok')}
+  catch(e){if(!sw)drop();dlg(`<h2>새로 시작하지 못했습니다</h2><p>${esc(bkErr(e))} ${sw?'바뀌었는지 확인하지 못했습니다. 연결된 뒤 "새로 보기"를 눌러 확인하세요.':'지금 조사는 바뀌지 않았습니다.'}</p>`,[['확인','p',()=>{}]])}}
+// 새로 시작하는 순간이나 그 뒤에 늦게 도착한 결과는 지난 조사 자리에 저장됨. 하루 동안 백업과 비교해 알려 줌
+const late={};async function bkLate(L){for(const[k,v]of L){if(now()-v.t>864e5||now()-(late[k]?.t||0)<60000)continue;late[k]={...late[k],t:now()};
+  try{const[d,b]=await Promise.all([bkLook(0,k,1),getp('bk/'+k)]);late[k].x=b?bkCh(b.sig,await bkSig({...d,end:v.c.end})).filter(x=>x!==BKP.c):bkHas(d.s)?[BKP.s]:[]}catch{late[k].t=0}}}
 
-// 지금 조사를 지난 조사로 옮김. 사진은 용량이 커서 최근 3번 것만 서버에 둠
+// 지금 조사를 지난 조사로 옮김. 사진은 용량이 커서 최근 3번 것만 서버에 둠. 그보다 오래된 것도 백업에 모두 들어 있을 때만 지움
 async function bkPast(o,skip){if(!cur)return o;const p=await getp('past')||{},s=await getp('s/'+cur.sid),st=await getp('stock/'+cur.sid);
   o['past/'+cur.sid]={c:cur,t:now(),n:bkN(s,st)};
-  Object.entries(p).filter(([k])=>k!==skip&&k!==cur.sid).sort((a,b)=>b[1].t-a[1].t).slice(2).forEach(([k,v])=>{if(!v.np&&v.n?.p){o['pic/'+k]=null;o[`past/${k}/np`]=1}});return o}
+  for(const[k,v]of Object.entries(p).filter(([k])=>k!==skip&&k!==cur.sid).sort((a,b)=>b[1].t-a[1].t).slice(2))if(!v.np&&v.n?.p){
+    const[b,pic]=await Promise.all([getp('bk/'+k),keys('pic/'+k)]);if(b&&!b.miss&&b.sig?.p===(await bkSig({pic})).p){o['pic/'+k]=null;o[`past/${k}/np`]=1}}return o}
 // 지난 명단·설정이 지금과 다르면 어느 쪽을 쓸지 고르게 함. 바꾸기 전 것은 cfg0에 남겨 되돌릴 수 있음
 function cfgAsk(old,g,t,f){const a=old&&cfgOf(old),b=cfgOf(g),d=(k,n)=>same(a[k],b[k])?'':n;if(!a||!a.users.length||same(a,b))return['',[[t,'p',()=>f(false)]]];
   if(!b.mst.list)return['<p>서버에 명단과 설정이 없어 백업에 있는 것으로 함께 복원합니다.</p>',[[t,'p',()=>f(true)]]];
@@ -519,7 +529,7 @@ function cfgAsk(old,g,t,f){const a=old&&cfgOf(old),b=cfgOf(g),d=(k,n)=>same(a[k]
 const cfgPut=(o,x,g)=>{const a=cfgOf(x);for(const k in a)o['cfg/'+k]=a[k];if(cur&&g?.mst)o['cfg0/'+cur.sid]=cfgOf(g)};
 async function bkBack(sid){
   try{const[p,old,g]=await Promise.all([getp('past/'+sid),getp('cfg0/'+sid),getp('cfg')]);if(!p||!await getp('stock/'+sid))return toast('이 조사의 재고가 서버에 없습니다. 백업 파일로 복원하세요','bad');
-    const[ct,cb]=cfgAsk(old,g,'되돌리기',async all=>{try{const c={...p.c,rev:(p.c.rev||0)+1},o=await bkPast({cur:c},sid);o['past/'+sid]=null;if(all){cfgPut(o,old,g);o['cfg0/'+sid]=null}await patch(o);page='admin';await load(c);draw(1);toast('되돌렸습니다','ok')}catch(e){toast('되돌리지 못했습니다. '+bkErr(e),'bad')}});
+    const[ct,cb]=cfgAsk(old,g,'되돌리기',async all=>{try{const c={...p.c,rev:(p.c.rev||0)+1},o=await bkPast({cur:c},sid);o['past/'+sid]=null;if(all){cfgPut(o,old,g);o['cfg0/'+sid]=null}curSame(await getp('cur'));await patch(o);page='admin';await load(c);draw(1);toast('되돌렸습니다','ok')}catch(e){toast('되돌리지 못했습니다. '+bkErr(e),'bad')}});
     dlg(`<h2>이 조사로 되돌릴까요?</h2><p><b>${esc(p.c.name)}</b> 조사로 모든 휴대폰이 바뀝니다.</p><p>${bkTxt(p.n)}</p>${p.np?'<p>사진은 오래되어 서버에서 지워졌습니다. 사진이 필요하면 백업 파일로 복원하세요.</p>':''}${cur?`<p>지금 조사(${esc(cur.name)})는 지워지지 않고 "지난 조사"에 남습니다.</p>`:''}${ct}`,[...cb,['취소','',()=>{}]])}
   catch{toast('인터넷 연결을 확인해 주세요','bad')}}
 
@@ -543,9 +553,8 @@ async function bkWrite(d,g,all){const b=d.body,n=bkN(b.s,b.stock),sid=rid(10),ol
     if(st2!==b.stock)bad.push('재고');if(!same(s2||{},b.s))bad.push('조사 결과');if(!same(h2||{},b.h))bad.push('작업 기록');
     let pm=Object.keys(pk).length!==ps.length;for(let i=0;i<ps.length&&!pm;i++){toast(`사진 ${i+1} / ${ps.length}장 확인하는 중입니다`);pm=await getp(`pic/${sid}/${ps[i]}`)!==b.pic[ps[i]]}if(pm)bad.push('훼손 사진');
     if(bad.length)throw Error(`파일과 다르게 저장된 것이 있습니다: ${bad.join(', ')}. ${old}`);
-    const now0=await getp('cur');if((now0?.sid||'')!==(cur?.sid||''))throw Error(`그 사이 다른 조사로 바뀌어 멈췄습니다. "새로 보기"를 누르고 다시 하세요.`);
-    const o=await bkPast({cur:c});if(all)cfgPut(o,b.cfg,g);o['bk/'+sid]={t:d.at,sig:await bkSig({...b,end:c.end}),n};
-    sw=true;await patch(o);const[c2,g2]=await Promise.all([getp('cur'),getp('cfg')]);if(c2?.sid!==sid||all&&!same(cfgOf(g2),cfgOf(b.cfg)))throw Error('바꾼 결과가 다릅니다. "새로 보기"를 누르고 확인하세요.');
+        const o=await bkPast({cur:c});if(all)cfgPut(o,b.cfg,g);o['bk/'+sid]={t:d.at,sig:await bkSig({...b,end:c.end}),n};
+    curSame(await getp('cur'));sw=true;await patch(o);const[c2,g2]=await Promise.all([getp('cur'),getp('cfg')]);if(c2?.sid!==sid||all&&!same(cfgOf(g2),cfgOf(b.cfg)))throw Error('바꾼 결과가 다릅니다. "새로 보기"를 누르고 확인하세요.');
     page='admin';await load(c);draw(1);toast(all?'명단·설정까지 복원했습니다':'복원했습니다','ok')}
   catch(e){ // 아직 바꾸기 전이면 쓰다 만 새 자리만 치움. 바꾸는 중이었으면 이미 쓰이고 있을 수 있으므로 건드리지 않음
     if(!sw)patch({['stock/'+sid]:null,['s/'+sid]:null,['h/'+sid]:null,['pic/'+sid]:null}).catch(()=>{});
@@ -558,7 +567,7 @@ async function bkUI(){const B=$('bkb');if(!B)return;if($('bkf'))$('bkf').onclick
     const last=r?.b?`마지막 백업: <b>${bkT(r.b.t)}</b>`:'';
     B.className='box'+(r?.k==='ok'?' ok':r?.k==='old'||r?.k==='no'?' wa':'');
     B.innerHTML=!r?'진행 중인 조사가 없습니다.':r.k==='none'?`아직 조사한 결과가 없습니다.${last?'<br>'+last:''}`:`<b>${r.k==='ok'?'모두 백업했습니다.':r.k==='no'?'아직 백업하지 않았습니다.':r.b.miss?'지난 백업에 빠진 사진이 있습니다.':`백업 뒤에 바뀐 내용이 있습니다. (${r.ch.join(', ')})`}</b><br>${last?last+'<br>':''}${bkTxt(r.n)}`;
-    const L=Object.entries(p||{}).sort((a,b)=>b[1].t-a[1].t);$('bkl').innerHTML=L.length?`<p><b>지난 조사</b></p><ul>${L.map(([k,v])=>`<li><i><b>${esc(v.c?.name)}</b><br><span class="mut">확인한 LOT ${num(v.n?.l||0)}개 · 수량 입력 ${num(v.n?.c||0)}칸</span></i><button data-bk="${esc(k)}">되돌리기</button></li>`).join('')}</ul>`:'<p class="mut">서버에 남아 있는 지난 조사가 없습니다.</p>';
+    const L=Object.entries(p||{}).sort((a,b)=>b[1].t-a[1].t);await bkLate(L);if($('bkb')!==B)return;$('bkl').innerHTML=L.length?`<p><b>지난 조사</b></p><ul>${L.map(([k,v])=>`<li><i><b>${esc(v.c?.name)}</b><br><span class="mut">확인한 LOT ${num(v.n?.l||0)}개 · 수량 입력 ${num(v.n?.c||0)}칸</span>${late[k]?.x?.length?`<br><b class="nl">백업 뒤에 저장된 것이 있습니다. (${late[k].x.join(', ')})</b>`:''}</i><button data-bk="${esc(k)}">되돌리기</button></li>`).join('')}</ul>`:'<p class="mut">서버에 남아 있는 지난 조사가 없습니다.</p>';
     $('bkl').onclick=e=>{const k=e.target.closest('[data-bk]')?.dataset.bk;if(k)bkBack(k)}}
   catch{if($('bkb')===B)B.textContent='백업 상태를 확인하지 못했습니다. 인터넷 연결을 확인하고 "새로 보기"를 누르세요.'}}
 
