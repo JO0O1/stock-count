@@ -118,7 +118,7 @@ function draw(f){
 }
 function home(){
   const on=Object.entries(U()).filter(([,u])=>now()-u.t<180000).map(([k])=>k),all=items.filter(i=>FIN(i.st.s)).length,bad=items.filter(i=>i.st.s==='scan').length,rn=items.reduce((a,i)=>a+i.run.length,0),rl=items.reduce((a,i)=>a+i.st.rl,0),pt=items.filter(sw).length,mv=items.filter(moved).length;
-  return`<div id="pp">현재 접속자 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>더 이상 수정할 수 없습니다.</div>'+(fbDone()?'<div class="box ok"><b>의견 고맙습니다.</b></div>':'<button class="p full" data-p="fb">써 보니 어땠나요?</button>'):''}<h1>조사할 구분을 고르세요</h1><div class="sum"><p>${items.length}개 품목 중 <b>${all}개 완료</b></p><div class="bar"><i style="width:${all/items.length*100}%"></i></div></div>
+  return`<div id="pp">현재 접속자 ${on.map(who).join('')||'나 혼자'}</div>${cur.end?'<div class="box wa"><b>재고조사가 끝났습니다.</b><br>더 이상 수정할 수 없습니다.</div>'+(fbDone()?'<div class="box ok"><b>의견 고맙습니다.</b></div>':'<button class="p full" data-p="fb">써 보니 어땠나요?</button>'):''}<h1>조사할 구분을 고르세요</h1><div class="sum"><p><span>${items.length}개 품목 중 <b>${all}개 완료</b></span><em>${pct(all,items.length)}%</em></p><div class="bar"><i style="width:${all/items.length*100}%"></i></div></div>
 ${bad?`<button class="r full" data-k="!">차이 확인할 품목 ${bad}개</button>`:''}<div class="kinds">${KN.map(k=>{const a=items.filter(i=>i.k===k),d=a.filter(i=>FIN(i.st.s)).length;return a.length?`<button data-k="${k}" class="${d===a.length?'fin':''}">${ic(k)}<span>${k}<small>${d===a.length?'완료':`${a.length-d}개 남음`}</small></span>${d&&d<a.length?`<span class="bar"><i style="width:${d/a.length*100}%"></i></span>`:''}</button>`:''}).join('')}${rn?`<button class="rn" data-k="@">${ic('@')}<span>투입중 ${rn}개<small>${rl?`${rl}개 남음`:'확인 완료'}</small></span></button>`:''}</div>${mv?`<button class="r full" style="margin-top:14px" data-k="^">조사 후 변동 품목 ${mv}개</button>`:''}${pt?`<button class="full rn" data-k="%">스캔 중인 품목 ${pt}개<small>안 찍은 LOT 확인하기</small></button>`:''}<p style="margin-top:28px" class="ft"><button data-p="fb">의견 남기기</button> <button data-p="admin">관리자</button></p>`;
 }
 // 구분 그림
@@ -295,10 +295,11 @@ async function detector(){if(det)return det;const F=['code_128','code_39','qr_co
   return det={soft:1,detect:async b=>out(await Z.readBarcodes(b,{formats:all,tryHarder:true,maxNumberOfSymbols:8})),
     fast:async(im,wide)=>out(await Z.readBarcodes(im,wide?{formats:all,tryHarder:true,maxNumberOfSymbols:8}:{formats:['Code128'],tryHarder:true,tryRotate:false,tryInvert:false,tryDownscale:false,maxNumberOfSymbols:4}))}}
 // 초점이 덜 맞거나 손이 흔들린 바코드: 세로 4줄씩 평균 내고 가로로 또렷하게
-function sharp(im){const W=im.width,H=im.height>>2,s=im.data,o=new Uint8ClampedArray(W*H*4),g=new Float32Array(W),r=Math.max(3,Math.round(W/480));
-  for(let y=0;y<H;y++){for(let x=0;x<W;x++){let v=0;for(let k=0;k<4;k++)v+=s[((y*4+k)*W+x)*4+1];g[x]=v/4}
-    let t=0;for(let x=0;x<r;x++)t+=g[x];for(let x=0;x<W;x++){if(x+r<W)t+=g[x+r];if(x-r-1>=0)t-=g[x-r-1];const n=Math.min(W-1,x+r)-Math.max(0,x-r)+1,k=(y*W+x)*4;o[k]=o[k+1]=o[k+2]=g[x]+3*(g[x]-t/n);o[k+3]=255}}
-  return new ImageData(o,W,H)}
+function sharp(im){const W=im.width,H=im.height>>2,s=new Uint32Array(im.data.buffer),o=new Uint32Array(W*H),g=new Int32Array(W),d=new Uint8ClampedArray(W),r=Math.max(3,Math.round(W/480));
+  for(let y=0;y<H;y++){let p=y*4*W;for(let x=0;x<W;x++,p++)g[x]=(s[p]>>8&255)+(s[p+W]>>8&255)+(s[p+2*W]>>8&255)+(s[p+3*W]>>8&255);
+    let t=0,n=r;for(let x=0;x<r;x++)t+=g[x];for(let x=0;x<W;x++){if(x+r<W){t+=g[x+r];n++}if(x-r-1>=0){t-=g[x-r-1];n--}d[x]=g[x]-.75*t/n}
+    for(let x=0,k=y*W;x<W;x++)o[k++]=d[x]*0x10101|0xff000000}
+  return new ImageData(new Uint8ClampedArray(o.buffer),W,H)}
 async function cam(){
   if(RO())return;$('sc').hidden=false;$('cam').hidden=true;$('s1').hidden=!!want;const it=byId[open];
   seenAt=new Map();nHit=0;tally();say(['','가까이 대고 하나씩 찍으세요','멀리서는 안 찍힙니다. 흐리게 보이면 한 뼘 정도 떼세요.']);tor=false;$('s2').hidden=$('s4').hidden=true;try{ac??=new AudioContext();ac.resume()}catch{}
@@ -319,7 +320,7 @@ async function cam(){
   while(me2===loop){
     try{if(v.videoWidth){const W=v.videoWidth,H=v.videoHeight,w=Math.min(W,2160),up=H>W,h0=Math.round(H*(up?.36:.5)),h=Math.round(Math.min(h0*w/W,640));if(c.width!==w||c.height!==h){c.width=w;c.height=h}x.drawImage(v,0,Math.round(H*(up?.26:.2)),W,h0,0,0,w,h);
       // 번갈아 읽음: 그대로 / 또렷하게. 가끔 다른 종류의 바코드도 확인
-      let r;if(D.soft){nf++;const im=x.getImageData(0,0,w,h);r=await D.fast(nf%2?im:sharp(im),nf%16===0);if(nf%16===0)r=r.length?r:await D.fast(im,1)}else r=await D.detect(c);if(me2!==loop)break;for(const b of r)got(b.rawValue)}}catch(e){}
+      let r;if(D.soft){nf++;const im=x.getImageData(0,0,w,h);r=await D.fast(nf%2?im:sharp(im),nf%16===9)}else r=await D.detect(c);if(me2!==loop)break;for(const b of r)got(b.rawValue)}}catch(e){}
     await new Promise(r=>setTimeout(r,D.soft?12:60))}
 }
 let wl,seenAt=new Map(),nHit=0; // 한 화면에 바코드가 여러 개 보여도 하나씩 다 저장. 계속 보이는 것은 한 번만
