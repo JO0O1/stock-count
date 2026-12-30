@@ -16,7 +16,7 @@ const mkHash=c=>btoa(c.db+'|'+c.room).replace(/\+/g,'-').replace(/\//g,'_').repl
 const linkOf=c=>location.origin+location.pathname+'#'+mkHash(c);
 
 // ================= 서버: 파이어베이스 실시간 데이터베이스 (REST)
-let S={},live=false,out=[],stream=null,sentAt=0,cur=null,stock=null,cfg={};
+let pq=LS.get('pq')||[],S={},live=false,out=[],stream=null,sentAt=0,cur=null,stock=null,cfg={};
 const url=p=>`${conn.db}/r/${conn.room}${p?'/'+p:''}.json`;
 function setAt(o,path,v){const k=path.split('/').filter(Boolean),l=k.pop();if(l===undefined)return v||{};let x=o;for(const y of k){if(typeof x[y]!=='object'||!x[y]){if(v===null)return o;x[y]={}}x=x[y]}if(v===null||v===undefined)delete x[l];else x[l]=v;return o}
 async function rq(p,opt){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{const r=await fetch(url(p),{...opt,signal:c.signal,cache:'no-store'});if(!r.ok)throw Object.assign(Error('http '+r.status),{status:r.status});return await r.json()}finally{clearTimeout(t)}}
@@ -48,7 +48,7 @@ let ct;async function watch(){ // 새 조사가 시작됐는지 확인
 async function load(c){const [s,g]=await Promise.all([getp('stock/'+c.sid),getp('cfg')]);if(!s)return;cur=c;cfg=g||{};stock=JSON.parse(s);S={};open=null;kind=null;setMe();build(stock);LS.set('base',{room:conn.room,cur,cfg,stock});out=out.filter(u=>Object.keys(u).some(k=>k.includes(c.sid)));if(me)hello();listen();draw()}
 addEventListener('online',()=>{listen();flush()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&conn){if(!conn.demo&&cur)listen();flush();watch();if(me&&cur)hello()}});
-function net(){const n=$('net');n.className=live||!cur?'':'off';n.textContent=!cur?'':out.length?(live?'보내는 중':`인터넷 끊김. ${out.length}건은 휴대폰에 저장됨`):live?(conn.demo?'연습용':'저장됨'):'인터넷 연결 중'}
+function net(){const n=$('net');n.className=live||!cur?'':'off';const N=out.length+(pq?.length||0);n.textContent=!cur?'':N?(live?'보내는 중':`인터넷 끊김. ${N}건은 휴대폰에 저장됨`):live?(conn.demo?'연습용':'저장됨'):'인터넷 연결 중'}
 
 // ================= 사람
 // 명단(cfg.users = [[아이디,이름],...])에 있는 사람만 들어올 수 있음. 색은 명단 순서로 정해져 겹치지 않음
@@ -156,7 +156,7 @@ function item(it){
     return`<div class="q ${x.s}" data-g="${esc(g.q)}"><b>${num(g.q)}${ea(it)} × <em>${x.n}${u}</em></b>${x.s==='ok'&&x.c===null?'':x.c===null?`<span>${x.ok?`바코드 ${x.ok}개 찍음. `:''}${one?'실물이 있나요?':`실물도 ${x.n}${u} 맞나요?`}</span>`:`<span class="st">${x.s==='ok'?(qd(g).length?`${u} 수 일치`:'일치'):`실물 ${x.c}${u} (${x.c>x.n?`${x.c-x.n}${u} 초과`:`${x.n-x.c}${u} 부족`})`}</span> ${by.map(b=>who(b)+(by.length>1?` ${S.c[g.k][b].n}`:'')).join(' ')}`}
 ${x.s==='ok'&&x.c===null?`<span class="st">바코드로 확인 완료</span>`:x.c===null?`<div class="two"><button class="g" data-y${ro}>${one?'있음':'맞음'}</button><button class="r" data-n${ro}>${one?'없음':'다름'}</button></div>`:`<div class="two"><button data-n${ro}>고치기</button><button data-z${ro}>다시 조사</button></div>${x.s!=='no'?'':x.c<x.n?`${gone(it,g).map(o=>`<div class="ms">실물 없는 LOT: <b>${esc(o.l)}</b> ${S.z?.[o.l]?who(S.z[o.l].u):''}${ro?'':`<button data-fd="${esc(o.l)}">실물 찾음</button>`}</div>`).join('')}${x.c?`<button class="full pk" data-pk${ro}>${x.pick?'없는 LOT 다시 고르기':'없는 LOT 고르기'}</button>`:''}`:s.got<s.need?`<button class="full pk" data-wr${ro}>초과 LOT 번호 입력</button>`:''}`}${qd(g).map(o=>`<div class="ms">수량 다름: <b>${esc(o.l)}</b> 실물 ${num(S.l[o.l].q)}${ea(it)} ${who(S.l[o.l].u)}${ro?'':`<button data-un="${esc(o.l)}">취소</button>`}</div>`).join('')}</div>`};
   const L=o=>{const m=S.l?.[o.l];return`<li class="${m?'y':''}"><i>${m?'✓ ':''}${esc(o.l)}<br><span class="mut">${m?.q!=null&&m.q!==o.q?`${num(o.q)} → 실물 ${num(m.q)}${ea(it)}`:num(o.q)+ea(it)}</span></i>${m?who(m.u):''}${ro?'':`<button data-qty="${esc(o.l)}">수량 다름</button>${m?`<button data-un="${esc(o.l)}">취소</button>`:''}`}</li>`};
-  const xs=[...(EX[it.id]||[]).map(l=>`<li class="x"><i>${esc(l)}</i>${who(S.l[l].u)}${ro?'':`<button data-un="${esc(l)}">취소</button>`}</li>`),...(XR[it.id]||[]).map(k=>`<li class="x"><i>바코드 훼손</i>${who(S.x[k].u)}${ro?'':`<button data-ux="${k}">취소</button>`}</li>`)];
+  const xs=[...(EX[it.id]||[]).map(l=>`<li class="x"><i>${esc(l)}</i>${who(S.l[l].u)}${ro?'':`<button data-un="${esc(l)}">취소</button>`}</li>`),...(XR[it.id]||[]).map(k=>`<li class="x"><i>바코드 훼손</i>${who(S.x[k].u)}${S.x[k].p?`<button data-pv="${k}">사진 보기</button>`:''}${ro?'':`<button data-ux="${k}">취소</button>`}</li>`)];
   return`${o.length?`<div class="box wa">${o.map(who).join(' ')} 님도 이 품목을 조사하고 있습니다.</div>`:''}<h2>${esc(it.p)}</h2><p class="mut">${esc(it.nm)}</p>
 ${moved(it)?`<div class="box bad"><b>재조사가 필요합니다</b><br>${mvt(it)}. 변동된 칸만 다시 조사하세요.</div>`:''}${s.s==='scan'?`<div class="box bad"><b>차이 나는 LOT을 찾아 주세요.</b><br>${s.G.some(x=>x.s==='no'&&x.c<x.n&&!x.pick)?'<b>부족한 칸:</b> 있는 박스를 모두 찍거나, 없는 LOT을 고르세요.<br>':''}${s.G.some(x=>x.over)?'<b>초과한 칸:</b> <b>관리자를 부르세요.</b> 바코드가 없으면 발행해서 붙이고, 빨간색이 나올 때까지 찍으세요.<br>':''}${s.need}개 중 ${s.got}개 확인했습니다.<div class="bar" style="margin:10px 0"><i style="width:${s.need?s.got/s.need*100:0}%"></i></div></div>`:s.s==='done'?`<div class="box ok"><b>차이 확인이 끝났습니다.</b><br>차이 내용을 저장했습니다.</div>`:s.s==='ok'?`<div class="box ok">${it.gs.some(g=>qd(g).length)?'<b>조사 완료!</b><br>수량이 다른 LOT을 저장했습니다.':'<b>수량 일치. 조사 완료!</b>'}</div>`:''}
 <div class="gs">${it.gs.map(q).join('')}</div>${it.gs.length>1&&s.s==='todo'&&!ro?`<button class="g full" data-all>전부 맞음</button>`:''}
@@ -231,6 +231,8 @@ $('m').addEventListener('click',e=>{
   else if(d.k){if(d.k[0]==='@')mo.clear();nav({kind:d.k})}else if(d.i)nav({kind,open:d.i});
   else if(d.ry||d.rn||d.rq||d.rx){if(RO())return;const l=d.ry||d.rn||d.rq||d.rx,o=lots[l],i=o.it.id,ok=n=>{send({[`l/${l}`]:{u:me.id,t:now(),i,v:1,...(n==null?{}:{q:n})},[`z/${l}`]:null},{a:n==null?'투입중 맞음':'투입중 수량 다름',l,...(n==null?{}:{n})});toast('저장했습니다','ok')},no=()=>{send({[`z/${l}`]:{u:me.id,t:now(),i},[`l/${l}`]:null},{a:'투입중 없음',l});toast('실물 없음으로 저장했습니다','ok')};
     if(d.ry)ok();else if(d.rn)no();else if(d.rx)send({[`l/${l}`]:null,[`z/${l}`]:null},{a:'투입중 확인 취소',l});else pad('실물은 몇 개인가요?',`${o.mc} · 전산은 ${num(o.q)}${ea(o.it)}`,n=>n===0?no():ok(n))}
+  else if(d.pv)seePic(d.pv);
+  else if(d.ux){if(RO())return;const k=d.ux,q=`pic/${cur.sid}/${k}`,f=()=>{const h=S.x?.[k]?.p,i=S.x?.[k]?.i||'etc';pq=pq.filter(x=>x[1]!==q);pqKeep();send({[`x/${k}`]:null,},{a:'바코드 훼손 취소',i});if(h)patch({[q]:null}).catch(()=>{});if(page==='admin')draw(1)};if(it)f();else dlg('<h2>이 사진을 지울까요?</h2><p>바코드를 재발행했거나 잘못 찍은 사진일 때만 지우세요. 되돌릴 수 없습니다.</p>',[['지우기','r',f],['취소','',()=>{}]])}
   else if(!it||RO()&&d.next===undefined)return;
   else if(d.y!==undefined){const g=G();setCount(it,g,g.lots.length);toast('저장했습니다','ok')}
   else if(d.n!==undefined)differ(it,G());
@@ -238,7 +240,7 @@ $('m').addEventListener('click',e=>{
   else if(d.sw!==undefined)sweepEnd(it);else if(d.pk!==undefined)pickLot(it,G());else if(d.wr!==undefined)wr();
   else if(d.z!==undefined)setCount(it,G(),null);
   else if(d.all!==undefined){const o={};it.gs.forEach(g=>o[`c/${g.k}`]={[me.id]:{n:g.lots.length,t:now()}});send(o,{a:'전부 맞음',i:it.id});toast('저장했습니다. 조사 완료!','ok');scrollTo(0,0)}
-  else if(d.un)send({[`l/${d.un}`]:null},{a:'바코드 취소',l:d.un});else if(d.ux)send({[`x/${d.ux}`]:null},{a:'바코드 훼손 취소',i:it.id});
+  else if(d.un)send({[`l/${d.un}`]:null},{a:'바코드 취소',l:d.un});
   else if(d.dm)send({[`m/${it.id}/${d.dm}`]:null});
   else if(d.qty&&lots[d.qty].g){const o=lots[d.qty];askQty(it,o.g,o)}
   else if(d.qty){const o=lots[d.qty];pad('이 박스의 실물 수량은 몇 개인가요?',`${o.l} · 전산은 ${num(o.q)}${ea(it)}`,n=>{send({[`l/${o.l}`]:{u:me.id,t:now(),i:it.id,q:n}},{a:'수량 수정',l:o.l,n});toast('저장했습니다','ok')})}
@@ -316,18 +318,39 @@ async function cam(){
     await new Promise(r=>setTimeout(r,D.soft?12:60))}
 }
 let wl,seenAt=new Map(),nHit=0; // 한 화면에 바코드가 여러 개 보여도 하나씩 다 저장. 계속 보이는 것은 한 번만
-function got(raw){if(want)return wanted(raw);const t=now(),p=seenAt.get(raw);if(p&&t-p.t<2500&&p.d){p.t=t;return}
+function got(raw){if(shot||now()<hold)return;if(want)return wanted(raw);const t=now(),p=seenAt.get(raw);if(p&&t-p.t<2500&&p.d){p.t=t;return}
   if(!lots[pick(raw)]&&!(p&&t-p.t<2500)){seenAt.set(raw,{t,d:0});return} // 목록에 없는 값은 두 번 똑같이 읽혀야 인정
   const l=pick(raw),had=S.l?.[l];if(had&&t-lastT<700)return;seenAt.set(raw,{t,d:1}); // 방금 찍은 안내를 덮지 않게 잠깐만 미룸
   lastT=t;const r=hit(raw);if(!had&&l){nHit++;tally()}say(r);$('fr').className='hit';setTimeout(()=>$('fr').className='',500)}
 const tally=()=>{$('sm').textContent=byId[open]?byId[open].p:nHit?`이번에 ${nHit}개 찍음`:'가까이서 하나씩 찍으세요'};
-function stopCam(){want=null;loop++;ms?.getTracks().forEach(t=>t.stop());ms=null;$('vd').srcObject=null;$('sc').hidden=true;wl?.release?.().catch(()=>{});draw()}
+function stopCam(){if(shot)shotEnd();want=null;loop++;ms?.getTracks().forEach(t=>t.stop());ms=null;$('vd').srcObject=null;$('sc').hidden=true;wl?.release?.().catch(()=>{});draw()}
+// 훼손된 바코드: 사진을 찍어 같이 저장. 사진은 크므로 모든 휴대폰에 보내지 않고 pic/ 에 따로 두고 볼 때만 받음
+let shot=null,hold=0; // hold: 저장 안내를 읽을 동안 옆 태그가 바로 찍히지 않게
+function dmg(){shot={i:byId[open]?.id||'etc'};$('sc').classList.add('shot');shotUI()}
+function shotUI(){const p=shot.img;$('sb').hidden=true;$('pb').hidden=false;$('pv').hidden=!p;if(p)$('pv').src=p;$('p1').textContent=p?'다시 찍기':'취소';$('p2').textContent=p?'저장':'사진 찍기';$('p3').hidden=!!(p||ms);
+  say(p?['','바코드가 사진에 잘 나왔나요?','흐리면 "다시 찍기"를 누르세요.']:['','훼손된 바코드를 사진으로 찍으세요','LOT 번호가 보이면 번호까지 보이게 찍어 주세요.'])}
+function shotEnd(){shot=null;$('sc').classList.remove('shot');$('sb').hidden=false;$('pb').hidden=true;$('pv').hidden=true;$('pv').removeAttribute('src')}
+function snap(src,w,h){if(!w)return;const f=Math.min(1,1400/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*f);c.height=Math.round(h*f);c.getContext('2d').drawImage(src,0,0,c.width,c.height);let d=c.toDataURL('image/jpeg',.65);if(d.length>4e5)d=c.toDataURL('image/jpeg',.4);shot.img=d;shotUI()}
+function shotSave(){const{i,img}=shot,k=now()+rid(4);shotEnd();send({[`x/${k}`]:{i,u:me.id,t:now(),...(img?{p:1}:{})}},{a:'바코드 훼손',i});if(img){pq.push([conn.room,`pic/${cur.sid}/${k}`,img]);pqKeep();sendPics()}
+  calc();hold=now()+2000;const s=byId[i]?.st;beep(1);say(['wa','바코드 훼손으로 저장했습니다'+(s?.need?` ${s.got} / ${s.need}`:''),'관리자를 불러 바코드를 재발행하세요.'])}
+$('p1').onclick=()=>{if(shot.img){shot.img=null;shotUI()}else{shotEnd();say(['','가까이 대고 하나씩 찍으세요','멀리서는 안 찍힙니다. 흐리게 보이면 한 뼘 정도 떼세요.'])}};
+$('p2').onclick=()=>shot.img?shotSave():ms?snap($('vd'),$('vd').videoWidth,$('vd').videoHeight):$('ph').click();$('p3').onclick=shotSave;
+// 사진 보내기: 조사 결과를 먼저 보내고 사진은 뒤에. 인터넷이 끊기면 휴대폰에 두었다가 다시 보냄
+let pb=false,pt;
+function pqKeep(){let n=0;const a=pq.filter(x=>(n+=x[2].length)<12e5);a.length?LS.set('pq',a):LS.del('pq')}
+async function sendPics(){if(pb||!conn)return;pb=true;clearTimeout(pt);
+  try{while(pq.length){const[r,k,d]=pq[0];if(r===conn.room)await patch({[k]:d});pq.shift();pqKeep();net()}}catch(e){if(e.status===400){pq.shift();pqKeep()}pt=setTimeout(sendPics,5000)}
+  pb=false;net()}
+addEventListener('online',()=>sendPics());
+function seePic(k){const x=S.x?.[k];if(!x)return;dlg(`<h2>훼손된 바코드 사진</h2><p>${esc(byId[x.i]?.p||'품목 모름')} · ${who(x.u)} ${new Date(x.t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</p><div id="pi">사진을 불러오는 중입니다.</div>`,[['닫기','p',()=>{}]]);
+  const no=()=>{if($('pi'))$('pi').textContent='사진이 아직 안 왔습니다. 찍은 휴대폰이 인터넷에 연결되면 옵니다. 잠시 뒤 다시 눌러 주세요.'},own=pq.find(q=>q[1]===`pic/${cur.sid}/${k}`);
+  Promise.resolve(own?own[2]:getp(`pic/${cur.sid}/${k}`)).then(d=>{const e=$('pi');if(!e)return;if(typeof d!=='string'||!/^data:image\/jpeg;base64,[\w+/=]+$/.test(d))return no();const m=new Image;m.alt='훼손된 바코드 사진';m.src=d;e.replaceChildren(m)}).catch(no)}
 $('cb').onclick=cam;$('s3').onclick=stopCam;
-$('ph').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;say(['','읽는 중입니다','잠깐만 기다려 주세요.']);try{const b=await createImageBitmap(f),r=await(await detector()).detect(b);const g=r.map(x=>x.rawValue).find(pick);g&&want?wanted(g):say(g?hit(g):['bad','바코드를 못 읽었습니다','더 가까이에서 흔들리지 않게 다시 찍어 주세요.'])}catch{say(['bad','바코드를 못 읽었습니다','다시 찍어 주세요.'])}};
-$('s1').onclick=()=>{const it=byId[open];dlg('<h2>바코드 인식이 안 됩니다</h2><p>밝은 곳에서 더 가까이 대 보세요. 그래도 안 되면 아래에서 고르세요.</p>',[['다시 찍기','p',()=>{}],...(it?[['바코드 훼손','r',()=>{send({[`x/${now()}${rid(4)}`]:{i:it.id,u:me.id,t:now()}},{a:'바코드 훼손',i:it.id});calc();const s=it.st;say(['wa','바코드 훼손으로 저장했습니다'+(s.need?` ${s.got} / ${s.need}`:''),'관리자를 불러 바코드를 재발행하세요.'])}]]:[]),['LOT 번호 직접 입력','',()=>setTimeout(()=>dlg('<h2>LOT 번호를 입력하세요</h2><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;v.trim()&&say(hit(v))}],['취소','',()=>{}]]),30)]])};
+$('ph').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(shot){try{const b=await createImageBitmap(f);if(shot)snap(b,b.width,b.height)}catch{toast('사진을 읽지 못했습니다. 다시 찍어 주세요','bad')}return}say(['','읽는 중입니다','잠깐만 기다려 주세요.']);try{const b=await createImageBitmap(f),r=await(await detector()).detect(b);const g=r.map(x=>x.rawValue).find(pick);g&&want?wanted(g):say(g?hit(g):['bad','바코드를 못 읽었습니다','더 가까이에서 흔들리지 않게 다시 찍어 주세요.'])}catch{say(['bad','바코드를 못 읽었습니다','다시 찍어 주세요.'])}};
+$('s1').onclick=()=>{const it=byId[open];dlg('<h2>바코드 인식이 안 됩니다</h2><p>밝은 곳에서 더 가까이 대 보세요. 그래도 안 되면 아래에서 고르세요.</p>',[['다시 찍기','p',()=>{}],['바코드 훼손','r',dmg],['LOT 번호 직접 입력','',()=>setTimeout(()=>dlg('<h2>LOT 번호를 입력하세요</h2><input class="big" id="lt" autocomplete="off" autocapitalize="characters" style="font-size:20px">',[['저장','g',()=>{const v=$('lt').value;v.trim()&&say(hit(v))}],['취소','',()=>{}]]),30)]])};
 // USB·블루투스 스캐너: 키보드처럼 들어옴. 한글 상태여도 e.code로 영문을 읽음
 let buf='',bt=0;addEventListener('keydown',e=>{if(!cur||!me||page||cur.end||e.ctrlKey||e.altKey||e.metaKey)return;const t=now();if(t-bt>500)buf='';bt=t;
-  if(/Enter/.test(e.code)){if(LOT.test(buf)){e.preventDefault();e.stopPropagation();const b=buf;buf='';if(want)return wanted(b);if(document.activeElement?.id==='q'){document.activeElement.value='';flt=''}if($('kp').open)$('kp').close();const r=hit(b);if($('sc').hidden){toast(r[1]+(r[3]?' '+r[3]+' ':' ')+r[2],r[0]==='wa'?'':r[0]);const o=lots[pick(b)];if(o?.mc&&!open&&kind?.[0]==='@'){mo.add(o.mc);const k='@'+dong(o.mc);if(kind!==k){if(kind==='@')nav({kind:k});else{history.replaceState({page:'',kind:k,open:null},'');apply(history.state)}}else draw()}else if(o&&!open)nav({kind:o.it.k,open:o.it.id});else draw();if(o?.mc)document.querySelector(`[data-ry="${o.l}"]`)?.closest('li').scrollIntoView({block:'center'})}else say(r)}buf='';return}
+  if(/Enter/.test(e.code)){if(LOT.test(buf)){e.preventDefault();e.stopPropagation();const b=buf;buf='';if(shot)return;if(want)return wanted(b);if(document.activeElement?.id==='q'){document.activeElement.value='';flt=''}if($('kp').open)$('kp').close();const r=hit(b);if($('sc').hidden){toast(r[1]+(r[3]?' '+r[3]+' ':' ')+r[2],r[0]==='wa'?'':r[0]);const o=lots[pick(b)];if(o?.mc&&!open&&kind?.[0]==='@'){mo.add(o.mc);const k='@'+dong(o.mc);if(kind!==k){if(kind==='@')nav({kind:k});else{history.replaceState({page:'',kind:k,open:null},'');apply(history.state)}}else draw()}else if(o&&!open)nav({kind:o.it.k,open:o.it.id});else draw();if(o?.mc)document.querySelector(`[data-ry="${o.l}"]`)?.closest('li').scrollIntoView({block:'center'})}else say(r)}buf='';return}
   const m=/^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(e.code);if(m)buf+=m[1]||m[2]},true);
 
 // ================= 관리자
@@ -366,14 +389,14 @@ async function upload(fs){
     if(g&&!rows){cfg={...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})};await patch({cfg});if(cur){build(stock)}toast('품목기준을 저장했습니다','ok');return draw(1)}if(!rows)return;
     const mst=g?{...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})}:null;
     const fresh=()=>dlg(`<h2>처음부터 새로 시작할까요?</h2><p>${num(rows.length)}개 LOT. 모든 휴대폰이 새 조사로 바뀝니다. ${cur?'<b>지금까지 조사한 결과는 사라집니다.</b> 지난 결과가 필요하면 먼저 엑셀로 받아 두세요.':''}</p>`,[['시작하기','p',async()=>{try{const n=new Date(),z=x=>String(x).padStart(2,'0'),c={sid:rid(10),name:`${n.getFullYear()}-${z(n.getMonth()+1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`,at:now()};
-      const o={['stock/'+c.sid]:JSON.stringify(rows),cur:c};if(mst)o.cfg=mst;if(cur){o['stock/'+cur.sid]=null}await patch(o);page='admin';await load(c);draw(1);toast('시작했습니다','ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['취소','',()=>{}]]);
+      const o={['stock/'+c.sid]:JSON.stringify(rows),cur:c};if(mst)o.cfg=mst;if(cur){o['stock/'+cur.sid]=null;o['pic/'+cur.sid]=null}await patch(o);page='admin';await load(c);draw(1);toast('시작했습니다','ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['취소','',()=>{}]]);
     calc();if(!cur||cur.end||now()-cur.at>10*864e5||!items.some(i=>i.st.by.length))return fresh();
     if(!live||out.length)return toast('인터넷 연결을 확인하고 다시 해 주세요','bad');
     const m0=merge(rows);dlg(`<h2>미리 조사한 결과를 남길까요?</h2><p>재고가 그대로인 <b>${m0.keep}개 품목은 조사 결과를 남기고</b>, 조사 후 재고가 변동된 <b>${m0.re}개 품목만 재조사</b>로 표시합니다.</p>`,[['조사 결과는 두고 재고만 갱신','p',async()=>{try{calc();const m=merge(rows),b=`s/${cur.sid}/`,c={...cur,rev:(cur.rev||0)+1},o={['stock/'+cur.sid]:JSON.stringify(rows),cur:c};if(mst)o.cfg=mst;for(const k in m.del)o[b+k]=m.del[k];await patch(o);page='admin';await load(c);draw(1);toast(`갱신했습니다. ${m.keep}개는 그대로, ${m.re}개는 재조사`,'ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['처음부터 새로 시작','r',()=>setTimeout(fresh,50)],['취소','',()=>{}]])
   }catch(e){$('fe').textContent=e.message}}
 // 관리자가 가서 바코드를 확인하거나 새로 붙일 박스
-function calls(){const L=[];for(const it of items){it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push([it,`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,cby(g)])});for(const l of EX[it.id]||[])L.push([it,`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);for(const k of XR[it.id]||[])L.push([it,'바코드 훼손',[S.x[k].u]])}for(const l of EX.etc||[])L.push([{p:'품목 모름'},`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);
-  return L.length?`<h3>바코드 확인·재발행 필요 ${L.length}건</h3><ul id="cl">${L.map(([i,t,u])=>`<li><i><b>${esc(i.p)}</b><br>${esc(t)}</i>${u.map(who).join(' ')}</li>`).join('')}</ul><p></p>`:''}
+function calls(){const L=[];for(const it of items){it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push([it,`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,cby(g)])});for(const l of EX[it.id]||[])L.push([it,`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);for(const k of XR[it.id]||[])L.push([it,'바코드 훼손',[S.x[k].u],k])}for(const k of XR.etc||[])L.push([{p:'품목 모름'},'바코드 훼손',[S.x[k].u],k]);for(const l of EX.etc||[])L.push([{p:'품목 모름'},`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);
+  return L.length?`<h3>바코드 확인·재발행 필요 ${L.length}건</h3><ul id="cl">${L.map(([i,t,u,k])=>`<li><i><b>${esc(i.p)}</b><br>${esc(t)}</i>${u.map(who).join(' ')}${k?`${S.x[k].p?`<button data-pv="${k}">사진 보기</button>`:''}${i.id||RO()||!me?'':`<button data-ux="${k}">지우기</button>`}`:''}</li>`).join('')}</ul><p></p>`:''}
 // ===== 미리 센 것은 두고 재고만 새 파일로 바꾸기
 // 그대로인 묶음은 결과를 남기고, LOT이 나가거나 들어온 묶음만 수량을 지워 다시 세게 함
 function merge(rows){
@@ -393,7 +416,7 @@ const moved=i=>S.g?.[i.id]&&!FIN(i.st.s);
 function diffs(){const r=[],nm=u=>user(u)?.n||'';for(const it of items){const s=it.st;for(const o of it.run)if(rst(o)==='n')r.push(['투입중인데 없음',it.k,it.p,it.nm,o.l,o.q,0,o.mc,nm(S.z[o.l].u)]);for(const g of it.gs)for(const o of gone(it,g))r.push(['실물 없음',it.k,it.p,it.nm,o.l,o.q,0,o.wh,S.z?.[o.l]?nm(S.z[o.l].u):cby(g).map(nm).join(', ')]);
   for(const o of it.lots){const m=S.l?.[o.l];if(m&&m.q!=null&&m.q!==o.q)r.push([o.mc?'투입중 수량 다름':'수량 다름',it.k,it.p,it.nm,o.l,o.q,m.q,o.mc||o.wh,nm(m.u)])}
   for(const l of EX[it.id]||[])r.push(['전산 없음',it.k,it.p,it.nm,l,'','','',nm(S.l[l].u)]);for(const k of XR[it.id]||[])r.push(['태그 못 읽음',it.k,it.p,it.nm,'','','','',nm(S.x[k].u)])}
-  for(const l of EX.etc||[])r.push(['전산 없음','','품목 모름','',l,'','','',nm(S.l[l].u)]);return r}
+  for(const k of XR.etc||[])r.push(['태그 못 읽음','','품목 모름','','','','','',nm(S.x[k].u)]);for(const l of EX.etc||[])r.push(['전산 없음','','품목 모름','',l,'','','',nm(S.l[l].u)]);return r}
 async function result(){
   calc();let H={};try{H=await getp('h/'+cur.sid)||{}}catch{toast('기록을 못 불러와 기록 없이 만듭니다','bad')}
   const nm=u=>user(u)?.n||'',wb=XLSX.utils.book_new(),add=(n,a,w)=>{const s=XLSX.utils.aoa_to_sheet(a);s['!cols']=w.map(x=>({wch:x}));s['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:a.length-1,c:a[0].length-1}})};XLSX.utils.book_append_sheet(wb,s,n)};
@@ -412,7 +435,7 @@ async function result(){
   conn=readHash();if(!conn)return draw();if(!conn.demo)LS.set('conn',conn);
   const b=LS.get('base');if(b?.room===conn.room){cur=b.cur;cfg=b.cfg;stock=b.stock;setMe();build(stock);const s=LS.get('S');if(s?.sid===cur.sid)S=s.S}
   const o=LS.get('out');if(o?.room===conn.room)out=o.out;
-  history.replaceState({page:'',kind:null,open:null},'');draw();if(cur){listen();if(me)hello()}flush();watch();
+  history.replaceState({page:'',kind:null,open:null},'');draw();if(cur){listen();if(me)hello()}flush();sendPics();watch();
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 }
