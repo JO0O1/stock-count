@@ -8,23 +8,32 @@
      ".read": "$room.length >= 20",
      ".write": "(auth != null && auth.uid === 'ADMIN_UID')"
     },
+    "jk": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
+     ".validate": "newData.isString() && newData.val().length >= 20"
+    },
     "mem": {
      ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
      ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
      "$uid": {
       ".read": "auth != null && auth.uid === $uid",
-      ".validate": "newData.child('u').isString() && newData.child('t').isNumber()"
-     }
-    },
-    "req": {
-     ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
-     ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
-     "$uid": {
-      ".read": "auth != null && auth.uid === $uid",
-      ".write": "auth != null && auth.uid === $uid",
-      ".validate": "newData.child('u').isString() && newData.child('u').val().length <= 40 && newData.child('k').isString() && newData.child('k').val().length <= 6 && newData.child('t').isNumber()",
+      ".write": "auth != null && auth.uid === $uid && newData.child('u').isString() && newData.child('j').isString() && (newData.child('j').val() === root.child('r/'+$room).child('jk').val() || newData.child('j').val() === data.child('j').val())",
+      ".validate": "newData.child('t').isNumber() && (newData.child('x').exists() || newData.child('u').isString())",
+      "u": {
+       ".validate": "newData.isString() && newData.val().length <= 40"
+      },
+      "j": {
+       ".validate": "newData.isString()"
+      },
+      "t": {
+       ".validate": "newData.isNumber()"
+      },
+      "x": {
+       ".validate": "(auth != null && auth.uid === 'ADMIN_UID')"
+      },
       "$other": {
-       ".validate": "$other === 'u' || $other === 'k' || $other === 't'"
+       ".validate": false
       }
      }
     },
