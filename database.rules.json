@@ -1,0 +1,136 @@
+{
+ "rules": {
+  ".read": false,
+  ".write": false,
+  "r": {
+   "$room": {
+    "pub": {
+     ".read": "$room.length >= 20",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')"
+    },
+    "mem": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
+     "$uid": {
+      ".read": "auth != null && auth.uid === $uid",
+      ".validate": "newData.child('u').isString() && newData.child('t').isNumber()"
+     }
+    },
+    "req": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
+     "$uid": {
+      ".read": "auth != null && auth.uid === $uid",
+      ".write": "auth != null && auth.uid === $uid",
+      ".validate": "newData.child('u').isString() && newData.child('u').val().length <= 40 && newData.child('k').isString() && newData.child('k').val().length <= 6 && newData.child('t').isNumber()",
+      "$other": {
+       ".validate": "$other === 'u' || $other === 'k' || $other === 't'"
+      }
+     }
+    },
+    "cur": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID') || (auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString())",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')"
+    },
+    "cfg": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID') || (auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString())",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
+     "users": {
+      ".read": "auth != null"
+     }
+    },
+    "stock": {
+     "$sid": {
+      ".read": "(auth != null && auth.uid === 'ADMIN_UID') || (auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString())",
+      ".write": "(auth != null && auth.uid === 'ADMIN_UID')"
+     }
+    },
+    "s": {
+     "$sid": {
+      ".read": "(auth != null && auth.uid === 'ADMIN_UID') || (auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString())",
+      ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
+      "u": {
+       "$k": {
+        ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true) && $k === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val()",
+        ".validate": "newData.child('t').isNumber()"
+       }
+      },
+      "c": {
+       "$k": {
+        ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true)",
+        "$u": {
+         ".validate": "((auth != null && auth.uid === 'ADMIN_UID') || $u === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val() || (newData.child('n').val() === data.child('n').val() && newData.child('t').val() === data.child('t').val())) && newData.child('n').isNumber() && newData.child('n').val() >= 0 && newData.child('t').isNumber()"
+        }
+       }
+      },
+      "l": {
+       "$k": {
+        ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true)",
+        ".validate": "((auth != null && auth.uid === 'ADMIN_UID') || newData.child('u').val() === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val() || (data.exists() && newData.child('u').val() === data.child('u').val() && newData.child('t').val() === data.child('t').val() && newData.child('i').val() === data.child('i').val() && newData.child('q').val() === data.child('q').val() && newData.child('v').val() === data.child('v').val() && newData.child('w').val() === data.child('w').val() && newData.child('p').val() === data.child('p').val())) && newData.child('u').isString() && newData.child('t').isNumber() && (!newData.child('i').exists() || (newData.child('i').isString() && newData.child('i').val().length <= 2000)) && (!newData.child('w').exists() || (newData.child('w').isString() && newData.child('w').val().length <= 2000)) && $k.length <= 40"
+       }
+      },
+      "z": {
+       "$k": {
+        ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true)",
+        ".validate": "((auth != null && auth.uid === 'ADMIN_UID') || newData.child('u').val() === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val() || (data.exists() && newData.child('u').val() === data.child('u').val() && newData.child('t').val() === data.child('t').val() && newData.child('i').val() === data.child('i').val() && newData.child('q').val() === data.child('q').val() && newData.child('v').val() === data.child('v').val() && newData.child('w').val() === data.child('w').val() && newData.child('p').val() === data.child('p').val())) && newData.child('u').isString() && newData.child('t').isNumber() && (!newData.child('i').exists() || (newData.child('i').isString() && newData.child('i').val().length <= 2000)) && (!newData.child('w').exists() || (newData.child('w').isString() && newData.child('w').val().length <= 2000)) && $k.length <= 40"
+       }
+      },
+      "x": {
+       "$k": {
+        ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true)",
+        ".validate": "((auth != null && auth.uid === 'ADMIN_UID') || newData.child('u').val() === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val() || (data.exists() && newData.child('u').val() === data.child('u').val() && newData.child('t').val() === data.child('t').val() && newData.child('i').val() === data.child('i').val() && newData.child('q').val() === data.child('q').val() && newData.child('v').val() === data.child('v').val() && newData.child('w').val() === data.child('w').val() && newData.child('p').val() === data.child('p').val())) && newData.child('u').isString() && newData.child('t').isNumber() && (!newData.child('i').exists() || (newData.child('i').isString() && newData.child('i').val().length <= 2000)) && (!newData.child('w').exists() || (newData.child('w').isString() && newData.child('w').val().length <= 2000))"
+       }
+      },
+      "m": {
+       "$i": {
+        "$k": {
+         ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true)",
+         ".validate": "((auth != null && auth.uid === 'ADMIN_UID') || newData.child('u').val() === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val() || (data.exists() && newData.child('u').val() === data.child('u').val() && newData.child('t').val() === data.child('t').val() && newData.child('i').val() === data.child('i').val() && newData.child('q').val() === data.child('q').val() && newData.child('v').val() === data.child('v').val() && newData.child('w').val() === data.child('w').val() && newData.child('p').val() === data.child('p').val())) && newData.child('u').isString() && newData.child('t').isNumber() && (!newData.child('i').exists() || (newData.child('i').isString() && newData.child('i').val().length <= 2000)) && (!newData.child('w').exists() || (newData.child('w').isString() && newData.child('w').val().length <= 2000))"
+        }
+       }
+      },
+      "f": {
+       "$k": {
+        ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists()",
+        ".validate": "(!newData.child('w').exists() || (newData.child('w').isString() && newData.child('w').val().length <= 2000))"
+       }
+      }
+     }
+    },
+    "h": {
+     "$sid": {
+      ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+      ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
+      "$k": {
+       ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true) && !data.exists()",
+       ".validate": "((auth != null && auth.uid === 'ADMIN_UID') || newData.child('u').val() === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val() || (data.exists() && newData.child('u').val() === data.child('u').val() && newData.child('t').val() === data.child('t').val() && newData.child('i').val() === data.child('i').val() && newData.child('q').val() === data.child('q').val() && newData.child('v').val() === data.child('v').val() && newData.child('w').val() === data.child('w').val() && newData.child('p').val() === data.child('p').val())) && newData.child('u').isString() && newData.child('t').isNumber() && (!newData.child('w').exists() || (newData.child('w').isString() && newData.child('w').val().length <= 2000)) && (!newData.child('a').exists() || (newData.child('a').isString() && newData.child('a').val().length <= 2000))"
+      }
+     }
+    },
+    "pic": {
+     "$sid": {
+      ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+      ".write": "(auth != null && auth.uid === 'ADMIN_UID')",
+      "$k": {
+       ".read": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString())",
+       ".write": "(auth != null && root.child('r/'+$room).child('mem/'+auth.uid+'/u').isString()) && root.child('r/'+$room).child('stock/'+$sid).exists() && ((!data.exists() && root.child('r/'+$room).child('s/'+$sid+'/x/'+$k+'/u').val() === root.child('r/'+$room).child('mem/'+auth.uid+'/u').val()) || (!newData.exists() && !root.child('r/'+$room).child('s/'+$sid+'/x/'+$k).exists() && root.child('r/'+$room).child('stock/'+$sid).exists() && (root.child('r/'+$room).child('cur/sid').val() === $sid ? root.child('r/'+$room).child('cur/end').val() !== true : root.child('r/'+$room).child('past/'+$sid+'/c/end').val() !== true)))",
+       ".validate": "newData.isString() && newData.val().length <= 1500000 && newData.val().beginsWith('data:image/jpeg;base64,')"
+      }
+     }
+    },
+    "past": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')"
+    },
+    "bk": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')"
+    },
+    "cfg0": {
+     ".read": "(auth != null && auth.uid === 'ADMIN_UID')",
+     ".write": "(auth != null && auth.uid === 'ADMIN_UID')"
+    }
+   }
+  }
+ }
+}

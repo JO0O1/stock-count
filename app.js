@@ -19,7 +19,32 @@ const linkOf=c=>location.origin+location.pathname+'#'+mkHash(c);
 let pq=LS.get('pq')||[],S={},live=false,out=[],stream=null,sentAt=0,cur=null,stock=null,cfg={};
 const url=p=>`${conn.db}/r/${conn.room}${p?'/'+p:''}.json`;
 function setAt(o,path,v){const k=path.split('/').filter(Boolean),l=k.pop();if(l===undefined)return v||{};let x=o;for(const y of k){if(typeof x[y]!=='object'||!x[y]){if(v===null)return o;x[y]={}}x=x[y]}if(v===null||v===undefined)delete x[l];else x[l]=v;return o}
-async function rq(p,opt,q=""){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{const r=await fetch(url(p)+q,{...opt,signal:c.signal,cache:'no-store'});if(!r.ok)throw Object.assign(Error('http '+r.status),{status:r.status});return await r.json()}finally{clearTimeout(t)}}
+async function rq0(p,opt,q=''){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{const r=await fetch(url(p)+q,{...opt,signal:c.signal,cache:'no-store'});if(!r.ok)throw Object.assign(Error('http '+r.status),{status:r.status});return await r.json()}finally{clearTimeout(t)}}
+async function rq(p,opt,q=''){const go=async f=>{const t=await token(f);return rq0(p,opt,t?q+(q?'&':'?')+'auth='+t:q)};
+  await pubReady();try{return await go()}catch(e){if(e.status!==401&&e.status!==403)throw e;if(!pub&&!await getPub())throw e;try{return await go(1)}catch(e2){if(e2.status===401||e2.status===403)e2.deny=1;throw e2}}}
+
+// ================= 출입: 기기마다 보이지 않는 출입증을 받아 씀. 조사자는 이름만 누르면 됨
+// pub = 서버에 출입 관리가 켜져 있으면 {k:열쇠 번호, a:관리자 계정}. 없으면 예전 방식 그대로 동작
+let pub=null,pubP=null,dev=null,adm=null;
+const GI=x=>{const L=/^http:\/\/(localhost|127\.0\.0\.1):/.test(conn.db)&&pub.e;return(L?pub.e+'/':'https://')+x+'?key='+encodeURIComponent(pub.k)};
+async function gpost(x,b){const f=x[0]==='s',c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{const r=await fetch(GI(x),{method:'POST',headers:{'Content-Type':f?'application/x-www-form-urlencoded':'application/json'},body:f?new URLSearchParams(b).toString():JSON.stringify(b),signal:c.signal,cache:'no-store'}),j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error('auth'),{auth:String(j.error?.message||j.error||r.status),code:r.status});return j}finally{clearTimeout(t)}}
+async function getPub(){const v=await rq0('pub').catch(e=>{if(e.status===401||e.status===403)return null;throw e});pub=v&&typeof v.k==='string'?v:null;pub?LS.set('pub',{room:conn.room,...pub}):LS.del('pub');return pub}
+// 마지막으로 알던 방식을 먼저 쓰고, 처음이면 서버에 물어봄
+const pubReady=()=>{if(pub||conn.demo)return;return pubP??=(async()=>{const o=LS.get('pub');if(o?.room===conn.room){pub=o;getPub().catch(()=>{});return}await getPub()})().catch(e=>{pubP=null;throw e})};
+const pass=j=>({t:j.idToken||j.id_token,r:j.refreshToken||j.refresh_token,id:j.localId||j.user_id,x:now()+(+(j.expiresIn||j.expires_in)||3600)*1000});
+const renew=r=>gpost('securetoken.googleapis.com/v1/token',{grant_type:'refresh_token',refresh_token:r}).then(pass),no401=e=>{if(e.status!==401&&e.status!==403)throw e};
+async function token(force){if(!pub||conn.demo)return'';const s=adm||dev;if(s?.t&&!force&&s.x-now()>120000)return s.t;
+  return(token.p??=(async()=>{if(adm)return(adm=await renew(adm.r)).t;let d=dev||LS.get('dev');if(d&&d.room!==conn.room)d=null;
+    if(d?.r)try{d=await renew(d.r)}catch(e){if(!e.auth||e.code>=500||e.code===429)throw e;d=null}
+    d??=pass(await gpost('identitytoolkit.googleapis.com/v1/accounts:signUp',{returnSecureToken:true}));dev={...d,room:conn.room};LS.set('dev',{room:conn.room,r:d.r,id:d.id});await seat();return dev.t})().finally(()=>token.p=null))}
+// 관리자가 승인한 이름만 씀. 승인이 없으면 기다리는 화면
+let wait=false,ask=null,names=null,wt;const my=(p,o)=>rq0(p,o,'?auth='+dev.t);
+async function seat(){const m=await my('mem/'+dev.id);if(m?.u){if(LS.get('me')!==m.u){LS.set('me',m.u);setMe()}LS.del('ask');ask=null;if(wait){wait=false;clearTimeout(wt);setTimeout(()=>{watch();draw(1);toast(`승인되었습니다${me?`. ${me.n} 님으로 시작합니다`:''}`,'ok')})}}else if(!adm)shut()}
+// 승인이 없거나 내보낸 기기: 재고를 휴대폰에서 지움. 아직 못 보낸 결과는 그대로 둠
+function shut(){if(!wait){wait=true;stream?.close();stream=null;ln++;live=false;cur=null;stock=null;me=null;S={};items=[];byId={};lots={};page='';kind=open=null;if(!$('sc').hidden)stopCam();LS.del('base');LS.del('S');ask=LS.get('ask')}clearTimeout(wt);waiting()}
+async function waiting(){if(!wait||adm)return;try{if(!await getPub()){wait=false;LS.del('ask');setMe();watch();draw(1);return}if(!dev||dev.x-now()<120000)await token(1);names=await my('cfg/users')||[];if(ask&&!await my('req/'+dev.id)){await seat();if(!wait)return;ask={no:1};LS.del('ask')}else await seat()}catch(e){try{no401(e)}catch{}}if(wait){if(!page)draw();clearTimeout(wt);wt=setTimeout(waiting,document.hidden?15000:4000)}}
+async function askSeat(u,n){const k=String(1000+crypto.getRandomValues(new Uint16Array(1))[0]%9000),a={u,t:now(),k};try{await my('req/'+dev.id,{method:'PUT',body:JSON.stringify(a)});ask={...a,n};LS.set('ask',ask);draw(1)}catch{toast('인터넷 연결을 확인해 주세요','bad')}}
+const waitHtml=()=>ask?.u?`<h1>관리자 승인을 기다립니다</h1><div class="box" id="wq"><b>${esc(ask.n)}</b><div class="wk">${esc(ask.k)}</div>관리자에게 이 번호를 알려 주세요. 승인되면 자동으로 시작합니다.</div><p>처음 한 번만 하면 됩니다.</p><button data-na>이름 다시 고르기</button>`:`<h1>이름을 누르세요</h1>${ask?.no?'<div class="box wa"><b>승인되지 않았습니다.</b><br>관리자에게 물어보고 다시 누르세요.</div>':''}${names?.length?`<div class="tm">${names.map(([id,n],i)=>`<button data-u="${esc(id)}" style="--c:${COL[i%COL.length][0]}">${esc(n)}<small>${esc(id)}</small></button>`).join('')}</div>`:'<p>불러오는 중입니다. 인터넷 연결을 확인하세요.</p>'}<p class="mut">처음 쓰는 휴대폰은 관리자가 한 번 승인해야 합니다.</p>`;
 const getp=p=>conn.demo?Promise.resolve(p.split('/').reduce((a,k)=>a?.[k],LS.get('demo')||{})??null):rq(p);
 async function patch(o){if(conn.demo){const d=LS.get('demo')||{};for(const k in o)setAt(d,k,o[k]);LS.set('demo',d);return}await rq('',{method:'PATCH',body:JSON.stringify(o)})}
 // 화면에 먼저 반영하고, 보낼 것은 휴대폰에 쌓아 두었다가 차례로 보냄
@@ -29,26 +54,31 @@ function send(o,log,any){
   if(log)u[`h/${cur.sid}/${now()}${rid(4)}`]={u:me.id,t:now(),...log};
   out.push(u);LS.set('out',{room:conn.room,out});flush();draw();
 }
-let busy=false,rt;
+let busy=false,rt,bad=[];
 async function flush(){
-  if(busy||!conn)return;busy=true;clearTimeout(rt);
+  if(busy||!conn||wait)return;busy=true;clearTimeout(rt);
   try{while(out.length){await patch(out[0]);out.shift();LS.set('out',{room:conn.room,out});net()}}
-  catch(e){if(e.status===400){out.shift();LS.set('out',{room:conn.room,out})}rt=setTimeout(flush,4000);live=e.status?live:false}
+  catch(e){if(e.status===400||e.deny&&pub&&!wait){if(e.deny){bad.push(out[0]);LS.set('bad',{room:conn.room,bad});setTimeout(listen)}out.shift();LS.set('out',{room:conn.room,out})}rt=setTimeout(flush,4000);live=e.status?live:false}
   busy=false;net();
 }
 function listen(){
   stream?.close();stream=null;if(!cur)return;if(conn.demo){getp('s/'+cur.sid).then(x=>{S=x||{};live=true;draw()});return}
-  const es=stream=new EventSource(url('s/'+cur.sid));
+  const no=++ln,sid=cur.sid;Promise.resolve(pubReady()).then(()=>token(lf)).then(t=>{lf=0;if(no===ln&&cur?.sid===sid)open1(t)},()=>{live=false;net();setTimeout(()=>no===ln&&listen(),4000)})}
+let ln=0,lf=0;
+function open1(t){
+  const es=stream=new EventSource(url('s/'+cur.sid)+(t?'?auth='+t:''));
   const on=(e,merge)=>{const {path,data}=JSON.parse(e.data);live=true;if(merge)for(const k in data)S=setAt(S,path+'/'+k,data[k]);else S=setAt(S,path,data);
-    for(const u of out)for(const k in u){const b=`s/${cur.sid}/`;if(k.startsWith(b))setAt(S,k.slice(b.length),u[k])}LS.set('S',{sid:cur.sid,S});later()};
-  es.addEventListener('put',e=>on(e));es.addEventListener('patch',e=>on(e,1));es.onopen=()=>{live=true;net();flush()};es.onerror=()=>{live=false;net();if(es.readyState===2)setTimeout(()=>stream===es&&listen(),4000)};
+    for(const u of out)for(const k in u){const b=`s/${cur.sid}/`;if(k.startsWith(b))setAt(S,k.slice(b.length),u[k])}LS.set('S',{sid:cur.sid,S});later();if(path==='/'&&page==='admin')bkUI()};
+  es.addEventListener('put',e=>on(e));es.addEventListener('patch',e=>on(e,1));es.onopen=()=>{live=true;net();flush()};const again=()=>{if(stream!==es)return;es.close();live=false;lf=1;net();setTimeout(()=>stream===es&&listen(),300)};es.addEventListener('auth_revoked',again);es.addEventListener('cancel',again);es.onerror=()=>{live=false;net();if(es.readyState===2){lf=1;setTimeout(()=>stream===es&&listen(),4000)}};
 }
+// 서버가 거절했던 것(마감 뒤에 도착한 결과 등)을 다시 보내 봄
+function unbad(){if(bad.length){out=[...bad,...out];bad=[];LS.set('out',{room:conn.room,out});LS.del('bad');flush()}}
 let ct;async function watch(){ // 새 조사가 시작됐는지 확인
-  clearTimeout(ct);try{const c=await getp('cur');if(!live&&c&&cur?.sid===c.sid&&!stream)listen();if(c&&(c.sid!==cur?.sid||(c.rev||0)!==(cur.rev||0)))await load(c);else if(c&&cur){if(!!c.end!==!!cur.end){cur=c;draw()}const g=await getp('cfg');if(g&&JSON.stringify([g.users,g.dong])!==JSON.stringify([cfg.users,cfg.dong])){cfg.users=g.users;cfg.dong=g.dong;setMe();LS.set('base',{room:conn.room,cur,cfg,stock});draw(1)}}else if(!c&&!cur)draw()}catch{}ct=setTimeout(watch,cur?25000:6000)}
+  clearTimeout(ct);if(wait&&!adm)return;try{const c=await getp('cur');if(!live&&c&&cur?.sid===c.sid&&!stream)listen();if(c&&(c.sid!==cur?.sid||(c.rev||0)!==(cur.rev||0)))await load(c);else if(c&&cur){if(!!c.end!==!!cur.end){cur=c;if(!c.end)unbad();draw()}const g=await getp('cfg');if(g&&JSON.stringify([g.users,g.dong])!==JSON.stringify([cfg.users,cfg.dong])){cfg.users=g.users;cfg.dong=g.dong;setMe();LS.set('base',{room:conn.room,cur,cfg,stock});draw(1)}}else if(!c&&!cur)draw()}catch{}ct=setTimeout(watch,cur?25000:6000)}
 async function load(c){const [s,g]=await Promise.all([getp('stock/'+c.sid),getp('cfg')]);if(!s)return;cur=c;cfg=g||{};stock=JSON.parse(s);S={};open=null;kind=null;setMe();build(stock);LS.set('base',{room:conn.room,cur,cfg,stock});if(me)hello();listen();draw()}
 addEventListener('online',()=>{listen();flush()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&conn){if(!conn.demo&&cur)listen();flush();watch();if(me&&cur)hello()}});
-function net(){const n=$('net');n.className=live||!cur?'':'off';const N=out.length+(pq?.length||0);n.textContent=!cur?'':N?(live?'보내는 중':`인터넷 끊김. ${N}건은 휴대폰에 저장됨`):live?(conn.demo?'연습용':'저장됨'):'인터넷 연결 중'}
+function net(){const n=$('net');n.className=(live||!cur)&&!bad.length?'':'off';const N=out.length+(pq?.length||0);n.textContent=!cur?'':bad.length&&!out.length?`저장 안 됨 ${bad.length}건`:N?(live?'보내는 중':`인터넷 끊김. ${N}건은 휴대폰에 저장됨`):live?(conn.demo?'연습용':'저장됨'):'인터넷 연결 중'}
 
 // ================= 사람
 // 명단(cfg.users = [[아이디,이름],...])에 있는 사람만 들어올 수 있음. 색은 명단 순서로 정해져 겹치지 않음
@@ -58,7 +88,7 @@ const RO=()=>!!cur?.end;
 const U=()=>S.u||{},user=id=>mem(id)||U()[id]||null,color=u=>COL[(u?.c??8)%COL.length][0];
 const who=id=>{const u=user(id);return u?`<span class="who" style="background:${color(u)}">${esc(u.n)}</span>`:''};
 function hello(){if(!me||!cur||RO())return;send({[`u/${me.id}`]:{n:me.n,c:me.c,t:now(),i:open||''}})}
-setInterval(()=>{if(me&&cur&&!document.hidden&&U()[me.id])hello()},60000);
+setInterval(()=>{if(me&&cur&&!document.hidden&&U()[me.id])hello();if(pub&&cur&&!document.hidden&&(adm||dev)?.x-now()<300000)token(1).then(()=>listen(),()=>{})},60000);
 
 // ================= 재고 목록. 행=[품번,품명,LOT,수량,공정,창고,입고일,투입설비]
 let items=[],byId={},lots={};
@@ -109,6 +139,7 @@ function draw(f){
   if(page==='help')return void(M.innerHTML=help());
   if(page==='fb'&&me&&cur){if(f||!M.querySelector('#fbf'))fbDraw();return}
   if(!conn||page==='admin'){if(f||!M.querySelector('[data-ad]'))admin();else dashUI();return} // 파일을 고르는 중에 화면이 바뀌지 않게
+  if(wait&&!adm&&!page){const h=waitHtml()+(out.length?`<p><b>아직 못 보낸 결과 ${out.length}건이 이 휴대폰에 있습니다.</b> 같은 이름으로 승인되면 보냅니다.</p>`:'')+'<p style="margin-top:28px"><button data-p="admin">관리자</button></p>';if(M.dataset.w!==h||!M.querySelector('[data-w]')){M.innerHTML='<div data-w>'+h+'</div>';M.dataset.w=h}return}
   if(!cur)return void(M.innerHTML=`<h1>아직 시작 전입니다</h1><p>담당자가 재고 파일을 올리면 자동으로 시작됩니다. 이 화면을 켜 두세요.</p><p><button data-p="admin">관리자</button></p>`);
   if(!me)return M.querySelector('.tm')&&!f?0:void(M.innerHTML=`<h1>이름을 누르세요</h1>${team().length?`<div class="tm">${team().map(([id,n])=>`<button data-u="${esc(id)}" style="--c:${color(mem(id))}">${esc(n)}<small>${esc(id)}</small></button>`).join('')}</div><p class="mut">조사자마다 색이 다릅니다. 누가 조사했는지 색으로 표시됩니다.</p>`:'<p class="tm">조사자 명단이 없습니다. 담당자에게 알려 주세요.</p>'}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`);
   calc();const it=byId[open];
@@ -185,7 +216,7 @@ function fbAdmin(){const L=fbs();if(!L.length)return'';const n=f=>L.filter(f).le
 const help=()=>`<h1>사용 방법</h1>${['내 <b>이름</b>을 누릅니다.','조사할 <b>구분</b>을 누릅니다. 예: <b>완제품</b>','박스 태그와 같은 <b>품번</b>을 누릅니다.','실물을 셉니다. 전산 수량과 <b>같으면 초록 "맞음"</b>을 누릅니다. 이 칸은 완료입니다.','<b>다르면 빨간 "다름"</b>을 누르고 <b>빠레트/박스 수가 다름</b>을 눌러 실물 수를 저장합니다.','빠레트/박스 수는 맞는데 <b>안에 든 수량이 다르면 "안에 든 수량이 다름"</b>을 누르고, LOT을 고른 뒤 실물 수량을 저장합니다.','<b>부족하면</b> 있는 박스의 바코드를 모두 찍습니다. LOT 번호가 잘 보이면 없는 LOT을 골라도 됩니다.','<b>초과하면 관리자를 부르세요.</b> 바코드가 없는 박스는 관리자가 바로 발행해서 붙입니다.','<b>"조사 완료"</b>가 나오면 다음 품목으로 갑니다.'].map((t,i)=>`<div class="step"><b>${i+1}</b><div>${t}</div></div>`).join('')}<div class="box wa"><b>투입중</b>은 설비에 투입된 LOT입니다. <b>동</b>을 누르고 <b>설비</b>를 누르면 나옵니다. 해당 설비에 가서 실물과 수량을 확인하고 누르세요.</div><div class="box"><b>잘못 눌렀을 때</b><br>"고치기"나 "취소"를 누르면 됩니다.</div><div class="box"><b>인터넷이 끊겼을 때</b><br>그대로 계속하세요. 휴대폰에 저장했다가 연결되면 자동으로 보냅니다. 화면은 닫지 마세요.</div><button class="p full" data-back>확인</button>`;
 
 const go=(f)=>{f();dopen=false;draw();scrollTo(0,0)};
-$('me').onclick=()=>me&&dlg(`<h2>${esc(me.n)}</h2><p>다른 사람이 이 기기를 쓰려면 이름을 바꾸세요. 지금까지 조사한 내용은 그대로 남습니다.</p>`,[['계속하기','p',()=>{}],['다른 사람으로 바꾸기','',()=>{send({[`u/${me.id}/t`]:0});me=null;LS.del('me');calc();page='';kind=open=null;history.replaceState({page:'',kind:null,open:null},'');draw(1)}]]);
+$('me').onclick=()=>me&&pub&&!adm?dlg(`<h2>${esc(me.n)}</h2><p>이 휴대폰은 ${esc(me.n)} 님으로 승인되어 있습니다. 다른 사람이 쓰려면 관리자가 직원 휴대폰 목록에서 내보낸 뒤 새로 승인해야 합니다.</p>`,[['확인','p',()=>{}]]):me&&dlg(`<h2>${esc(me.n)}</h2><p>다른 사람이 이 기기를 쓰려면 이름을 바꾸세요. 지금까지 조사한 내용은 그대로 남습니다.</p>`,[['계속하기','p',()=>{}],['다른 사람으로 바꾸기','',()=>{send({[`u/${me.id}/t`]:0});me=null;LS.del('me');calc();page='';kind=open=null;history.replaceState({page:'',kind:null,open:null},'');draw(1)}]]);
 $('bk').onclick=()=>history.back();$('hp').onclick=()=>nav({page:'help'});
 // 휴대폰의 뒤로 버튼도 같은 동작
 function nav(o){history.pushState({page:o.page||'',kind:o.kind??null,open:o.open??null},'');apply(history.state)}
@@ -193,7 +224,7 @@ function apply(s){const was=open;go(()=>{page=s?.page||'';if(kind!==(s?.kind||nu
 addEventListener('popstate',e=>{if(!$('sc').hidden){stopCam();history.pushState({page,kind,open},'');return}apply(e.state)});
 $('m').addEventListener('input',e=>{if(e.target.id==='q'){flt=e.target.value;calc();$('ls').innerHTML=list()}});
 
-function login(id){const u=mem(id);if(!u)return;LS.set('me',id);setMe();draw(1);hello();toast(`${u.n} 님으로 시작합니다. 아니면 오른쪽 위 이름을 누르세요`,'ok')}
+function login(id){if(pub&&!adm)return void askSeat(id,(names||team()).find(x=>x[0]===id)?.[1]||id);const u=mem(id);if(!u)return;LS.set('me',id);setMe();draw(1);hello();toast(`${u.n} 님으로 시작합니다. 아니면 오른쪽 위 이름을 누르세요`,'ok')}
 function setCount(it,g,n,mode){const b=`c/${g.k}`;const o=mode==='add'?{[`${b}/${me.id}`]:{n:(S.c?.[g.k]?.[me.id]?.n||0)+n,t:now()}}:{[b]:n===null?null:{[me.id]:{n,t:now()}}};g.lots.forEach(l=>{if(S.z?.[l.l])o[`z/${l.l}`]=null});send(o,{a:n===null?'수량 지움':mode==='add'?'수량 더함':'수량 입력',i:it.id,q:g.q,n})}
 function memoTo(it,w){if(w)send({[`m/${it.id}/${now()}${rid(3)}`]:{u:me.id,t:now(),w}},{a:'메모',i:it.id,w})}
 // 바코드로 훑은 품목: 수량을 안 적은 묶음 중 덜 찍힌 것
@@ -231,7 +262,7 @@ function askCount(it,g){const u=ut(it,g.q),x=gst(g),oth=cby(g).filter(k=>k!==me.
 $('m').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset,it=byId[open],G=()=>it.g[b.closest('[data-g]').dataset.g];
   if(d.fe!==undefined){fb.e=+d.fe;fbDraw()}else if(d.fb!==undefined){const i=+d.fb;fb.b=fb.b.includes(i)?fb.b.filter(x=>x!==i):[...fb.b,i];fbDraw()}else if(d.fs!==undefined)fbSend();
-  else if(d.go)$(d.go)?.scrollIntoView({behavior:'smooth'});else if(d.p)nav({page:d.p});else if(d.back!==undefined)history.back();else if(d.u)login(d.u);
+  else if(d.go)$(d.go)?.scrollIntoView({behavior:'smooth'});else if(d.p)nav({page:d.p});else if(d.back!==undefined)history.back();else if(d.na!==undefined){ask=null;LS.del('ask');draw(1)}else if(d.u)login(d.u);
   else if(d.mo){mo.has(d.mo)?mo.delete(d.mo):mo.add(d.mo);draw();[...document.querySelectorAll('[data-mo]')].find(x=>x.dataset.mo===d.mo)?.focus({preventScroll:true})}
   else if(d.k){if(d.k[0]==='@')mo.clear();nav({kind:d.k})}else if(d.i)nav({kind,open:d.i});
   else if(d.ry||d.rn||d.rq||d.rx){if(RO())return;const l=d.ry||d.rn||d.rq||d.rx,o=lots[l],i=o.it.id,ok=n=>{send({[`l/${l}`]:{u:me.id,t:now(),i,v:1,...(n==null?{}:{q:n})},[`z/${l}`]:null},{a:n==null?'투입중 맞음':'투입중 수량 다름',l,...(n==null?{}:{n})});toast('저장했습니다','ok')},no=()=>{send({[`z/${l}`]:{u:me.id,t:now(),i},[`l/${l}`]:null},{a:'투입중 없음',l});toast('실물 없음으로 저장했습니다','ok')};
@@ -249,7 +280,7 @@ $('m').addEventListener('click',e=>{
   else if(d.dm)send({[`m/${it.id}/${d.dm}`]:null});
   else if(d.qty&&lots[d.qty].g){const o=lots[d.qty];askQty(it,o.g,o)}
   else if(d.qty){const o=lots[d.qty];pad('이 박스의 실물 수량은 몇 개인가요?',`${o.l} · 전산은 ${num(o.q)}${ea(it)}`,n=>{send({[`l/${o.l}`]:{u:me.id,t:now(),i:it.id,q:n}},{a:'수량 수정',l:o.l,n});toast('저장했습니다','ok')})}
-  else if(d.mm!==undefined){dlg(`<h2>메모를 입력하세요</h2><textarea id="mt" rows="3"></textarea>`,[['저장','g',()=>memoTo(it,$('mt').value.trim())],['취소','',()=>{}]])}
+  else if(d.mm!==undefined){dlg(`<h2>메모를 입력하세요</h2><textarea id="mt" rows="3" maxlength="1000"></textarea>`,[['저장','g',()=>memoTo(it,$('mt').value.trim())],['취소','',()=>{}]])}
   else if(d.next!==undefined){const a=items.filter(i=>(kind==='^'?moved(i):kind==='%'?sw(i):kind==='!'?i.st.s==='scan':i.k===it.k)&&!FIN(i.st.s)&&i.id!==it.id),n=a.find(i=>i.p.localeCompare(it.p,'ko')>0)||a[0];if(FIN(it.st.s)&&n){history.replaceState({page:'',kind,open:n.id},'');apply(history.state)}else history.back()}
 });
 let tt;function toast(t,c=''){const x=$('to');x.hidden=false;x.className=c;x.textContent=t;clearTimeout(tt);tt=setTimeout(()=>x.hidden=true,3000)}
@@ -344,8 +375,8 @@ $('p2').onclick=()=>shot.img?shotSave():ms?snap($('vd'),$('vd').videoWidth,$('vd
 // 사진 보내기: 조사 결과를 먼저 보내고 사진은 뒤에. 인터넷이 끊기면 휴대폰에 두었다가 다시 보냄
 let pb=false,pt;
 function pqKeep(){let n=0;const a=pq.filter(x=>(n+=x[2].length)<12e5);a.length?LS.set('pq',a):LS.del('pq')}
-async function sendPics(){if(pb||!conn)return;pb=true;clearTimeout(pt);
-  try{while(pq.length){const[r,k,d]=pq[0];if(r===conn.room)await patch({[k]:d});pq.shift();pqKeep();net()}}catch(e){if(e.status===400){pq.shift();pqKeep()}pt=setTimeout(sendPics,5000)}
+async function sendPics(){if(pb||!conn||wait)return;pb=true;clearTimeout(pt);
+  try{while(pq.length){const[r,k,d]=pq[0];if(r===conn.room)await patch({[k]:d});pq.shift();pqKeep();net()}}catch(e){if(e.status===400){pq.shift();pqKeep()}else if(e.deny&&pub&&!wait){pq.push(pq.shift());pqKeep()}pt=setTimeout(sendPics,5000)}
   pb=false;net()}
 addEventListener('online',()=>sendPics());
 function seePic(k){const x=S.x?.[k];if(!x)return;dlg(`<h2>훼손된 바코드 사진</h2><p>${esc(byId[x.i]?.p||'품목 모름')} · ${who(x.u)} ${new Date(x.t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</p><div id="pi">사진을 불러오는 중입니다.</div>`,[['닫기','p',()=>{}]]);
@@ -369,18 +400,36 @@ async function admin(){
       $('mk').disabled=true;toast('서버를 찾는 중입니다. 잠깐만 기다려 주세요');cfg={at:now()};const o={pin:await sha(p),cfg};let er='';
       for(const db of L){conn={db,room};try{await patch(o);if((await getp('pin'))!==o.pin)throw Error('저장 확인 실패');history.replaceState(null,'','#'+mkHash(conn));LS.set('conn',conn);au=true;page='admin';draw(1);watch();return}catch(e){if(e.status===401||e.status===403)er='서버는 찾았는데 규칙이 막고 있습니다. 규칙을 붙여 넣고 게시를 눌렀는지 확인해 주세요.'}}
       conn=null;cfg={};$('mk').disabled=false;toast(er||'서버를 찾지 못했습니다. 데이터 탭 위쪽의 https 주소를 넣어 주세요.','bad')};return}
-  if(!au){M.innerHTML=`<h1 data-ad>관리자 비밀번호</h1><input class="big" id="pw" type="password" inputmode="numeric"><p></p><button class="p full" id="in">들어가기</button>`;$('in').onclick=async()=>{try{const p=await getp('pin');if(!p&&conn.demo||p===await sha($('pw').value.trim())){au=true;$('pw').blur();$('pw').value='';admin()}else toast('비밀번호가 다릅니다','bad')}catch{toast('인터넷 연결을 확인해 주세요','bad')}};return}
-  M.innerHTML=`<h1 data-ad>관리자</h1><button id="rf">새로 보기</button>${cur?`${dmenu()}<div id="dash"></div><h3 id="d4">엑셀과 마감</h3><button class="g full" id="xl">결과 엑셀 받기</button><p></p><button class="full" id="en">${cur.end?'다시 열기':'재고조사 마감하기'}</button>
+  if(!au){M.innerHTML=`<h1 data-ad>관리자 비밀번호</h1><input class="big" id="pw" type="password"${pub?' autocomplete="current-password"':' inputmode="numeric"'}><p></p><button class="p full" id="in">들어가기</button>`;$('in').onclick=async()=>{try{if(!conn.demo){await pubReady();await getPub()}if(pub)return await admIn();const p=await getp('pin');if(!p&&conn.demo||p===await sha($('pw').value.trim())){au=true;$('pw').blur();$('pw').value='';admin()}else toast('비밀번호가 다릅니다','bad')}catch{toast('인터넷 연결을 확인해 주세요','bad')}};return}
+  M.innerHTML=`<h1 data-ad>관리자</h1><button id="rf">새로 보기</button>${cur?`${dmenu()}${secBox()}<div id="dash"></div><h3 id="d4">엑셀과 마감</h3><button class="g full" id="xl">결과 엑셀 받기</button><p></p><button class="full" id="en">${cur.end?'다시 열기':'재고조사 마감하기'}</button>
 ${bkBox()}
-${fbAdmin()}`:bkBox()}
+${fbAdmin()}`:secBox()+bkBox()}
 <h3 id="d6">조사자 명단</h3><p>한 줄에 한 명씩 "M_02 홍길동"처럼 쓰세요.</p><textarea id="tu" rows="9">${esc(team().map(x=>x.join(' ')).join('\n'))}</textarea><p></p><button id="ts">명단 저장</button>${items.some(i=>i.run.length)?`<details id="dgs"><summary>설비별 동 바꾸기</summary><p>처음에는 전산 창고를 보고 자동으로 나눕니다. 실제와 다른 설비만 바꾸세요. 고르면 바로 저장됩니다.</p>${Object.keys(mcEv()).sort((a,b)=>byN(dong(a),dong(b))||byN(a,b)).map(k=>`<label class="dgl"><span>${esc(k)}</span><select data-dg="${esc(k)}">${[...new Set([dong(k),...DG])].sort(byN).map(d=>`<option value="${esc(d)}"${d===dong(k)?' selected':''}>${esc(dn(d))}</option>`).join('')}</select></label>`).join('')}</details>`:''}<h3>재고 파일 올리기</h3><p>현재고조회 엑셀을 고르세요. 미리 조사한 결과가 있으면 남길지 묻습니다. 처음에는 품목기준.json도 같이 고르세요.</p><input type="file" id="f" multiple accept=".xlsx,.xls,.json"><p id="fe" class="mut">${cfg.mst?'품목기준이 들어 있습니다.':'품목기준이 아직 없습니다.'}</p>
-${conn.demo?'':`<h3>직원에게 보낼 주소</h3><div id="qr"></div><p style="overflow-wrap:anywhere" class="mut">${esc(linkOf(conn))}</p><button id="cp">주소 복사</button><p class="mut">이 주소를 아는 사람은 재고를 볼 수 있으니 직원에게만 보내세요.</p>`}`;
+${conn.demo?'':`<h3>직원에게 보낼 주소</h3><div id="qr"></div><p style="overflow-wrap:anywhere" class="mut">${esc(linkOf(conn))}</p><button id="cp">주소 복사</button><p class="mut">${pub?'새 휴대폰은 관리자가 승인해야 재고를 볼 수 있습니다. 그래도 직원에게만 보내세요.':'이 주소를 아는 사람은 재고를 볼 수 있으니 직원에게만 보내세요.'}</p>`}`;
   if(!conn.demo&&window.qrcode){const q=qrcode(0,'M');q.addData(linkOf(conn));q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:4,scalable:true});$('cp').onclick=()=>navigator.clipboard.writeText(linkOf(conn)).then(()=>toast('복사했습니다','ok'),()=>toast('주소를 길게 눌러 복사해 주세요','bad'))}
-  $('ts').onclick=async()=>{const a=$('tu').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=/^(\w+)\s+(.+)$/.exec(l);return m&&[m[1],m[2].trim()]});if(!a.length||a.includes(null)||new Set(a.map(x=>x&&x[0])).size!==a.length)return toast('아이디와 이름을 다시 확인해 주세요. 같은 아이디는 두 번 쓸 수 없습니다','bad');try{await patch({'cfg/users':a});cfg.users=a;setMe();$('tu').blur();toast('명단을 저장했습니다','ok')}catch{toast('저장하지 못했습니다','bad')}};
+  $('ts').onclick=async()=>{const a=$('tu').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=/^(\w+)\s+(.+)$/.exec(l);return m&&[m[1],m[2].trim()]});if(!a.length||a.includes(null)||new Set(a.map(x=>x&&x[0])).size!==a.length)return toast('아이디와 이름을 다시 확인해 주세요. 같은 아이디는 두 번 쓸 수 없습니다','bad');try{await patch({'cfg/users':a,...await memClean(a)});cfg.users=a;if(pub)secUI();setMe();$('tu').blur();toast('명단을 저장했습니다','ok')}catch{toast('저장하지 못했습니다','bad')}};
   if($('dgs'))$('dgs').onchange=async e=>{const k=e.target.dataset.dg,v=e.target.value,was=dong(k),a=[...(cfg.dong||[]).filter(x=>x[0]!==k),[k,v]];try{await patch({'cfg/dong':a});cfg.dong=a;LS.set('base',{room:conn.room,cur,cfg,stock});toast(`${k}: ${dn(v)}으로 저장했습니다`,'ok')}catch{e.target.value=was;toast('저장하지 못했습니다','bad')}};
-  dhtml='';dashUI();bkUI();$('rf').onclick=()=>draw(1);$('f').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)upload(fs)};
+  dhtml='';dashUI();bkUI();secUI();$('rf').onclick=()=>draw(1);$('f').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)upload(fs)};
   if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없고, 첫 화면에 의견 남기기가 크게 나옵니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};curSame(await getp('cur'));await patch({cur:c});cur=c;draw(1);if(c.end)dlg('<h2>마감했습니다</h2><p>최종 결과와 사진을 백업 파일로 받아 두세요.</p>',[['백업 파일 받기','g',()=>bkFile()],['나중에 하기','',()=>{}]])}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
 }
+// 서버가 관리자 계정을 확인함. 여러 번 틀리면 서버가 잠시 막음
+async function admIn(){const b=$('in');b.disabled=true;try{const a=pass(await gpost('identitytoolkit.googleapis.com/v1/accounts:signInWithPassword',{email:pub.a,password:$('pw').value.trim(),returnSecureToken:true}));await rq0('bk',null,'?shallow=true&auth='+a.t);
+    adm=a;au=true;$('pw').blur();$('pw').value='';wait=false;lf=1;if(!cur)await watch();else listen();page='admin';draw(1);flush()}
+  catch(e){toast(/TOO_MANY/.test(e.auth)?'여러 번 틀려 잠시 막혔습니다. 몇 분 뒤 다시 해 주세요':e.auth&&e.code<500?'비밀번호가 다릅니다':e.status===401||e.status===403?'이 계정은 관리자가 아닙니다':'인터넷 연결을 확인해 주세요','bad')}
+  finally{if($('in'))$('in').disabled=false}}
+const secBox=()=>pub?`<h3 id="d7">직원 휴대폰</h3><div id="scd"><p class="mut">불러오는 중입니다.</p></div>`:'';
+let sct;async function secUI(){clearTimeout(sct);const B=$('scd');if(!B)return;
+  try{const[m,q]=await Promise.all([getp('mem'),getp('req')]);if($('scd')!==B)return;const nm=u=>mem(u)?.n,L=Object.entries(m||{}).sort((a,b)=>(nm(a[1].u)||'').localeCompare(nm(b[1].u)||'','ko')),Q=Object.entries(q||{}).filter(([,v])=>nm(v.u)).sort((a,b)=>a[1].t-b[1].t);
+    const h=`${Q.length?`<div class="box wa"><b>승인을 기다리는 휴대폰 ${Q.length}대</b><br>직원 휴대폰에 보이는 번호와 같은지 확인하고 승인하세요.</div><ul id="cl2">${Q.map(([k,v])=>`<li><i><b>${esc(nm(v.u))}</b> <span class="wk2">${esc(v.k)}</span></i><span class="wb"><button class="g" data-ok="${esc(k)}">승인</button><button data-xx="${esc(k)}">거절</button></span></li>`).join('')}</ul>`:'<p>승인을 기다리는 휴대폰이 없습니다. 새 휴대폰은 직원이 이름을 누르면 여기에 나옵니다.</p>'}${L.length?`<details data-do="mem"${dop.has('mem')?' open':''}><summary>승인한 휴대폰 ${L.length}대</summary><ul>${L.map(([k,v])=>`<li><i><b>${esc(nm(v.u)||v.u+' (명단에 없음)')}</b><br><span class="mut">${bkT(v.t)} 승인${k===dev?.id?' · 이 기기':''}</span></i><button data-kk="${esc(k)}">내보내기</button></li>`).join('')}</ul></details>`:''}`;
+    if(B.dataset.h!==h){B.dataset.h=h;B.innerHTML=h}
+    B.onclick=async e=>{const d=e.target.closest('button')?.dataset||{},go=async(o,t)=>{try{await patch(o);toast(t,'ok');secUI()}catch{toast('저장하지 못했습니다','bad')}};
+      if(d.ok){const v=q[d.ok];go({['mem/'+d.ok]:{u:v.u,t:now()},['req/'+d.ok]:null},`${nm(v.u)} 님 휴대폰을 승인했습니다`)}
+      if(d.xx)go({['req/'+d.xx]:null},'거절했습니다');
+      if(d.kk)dlg(`<h2>${esc(nm(m[d.kk].u)||'이')} 님 휴대폰을 내보낼까요?</h2><p>그 휴대폰은 바로 못 쓰게 됩니다. 다시 쓰려면 승인이 필요합니다. 이미 저장한 조사 결과는 남습니다.</p>`,[['내보내기','r',()=>go({['mem/'+d.kk]:null},'내보냈습니다')],['취소','',()=>{}]])}}
+  catch{if($('scd')===B&&!B.dataset.h)B.innerHTML='<p>불러오지 못했습니다. "새로 보기"를 누르세요.</p>'}
+  if($('scd')===B)sct=setTimeout(secUI,5000)}
+// 명단에서 뺀 직원의 휴대폰은 같이 내보냄
+async function memClean(a){if(!pub)return{};const m=await getp('mem')||{},o={};for(const k in m)if(!a.some(x=>x[0]===m[k].u))o['mem/'+k]=null;return o}
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('jaego'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 function parse(ab){
   const wb=XLSX.read(ab,{cellDates:true}),a=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),h=a.findIndex(r=>r.some(c=>String(c).trim()==='LOT-NO'));if(h<0)throw Error('LOT-NO 칸이 없습니다. 현재고조회 파일인지 확인해 주세요.');
@@ -455,7 +504,7 @@ ${todo.length+part.length?det('todo',`아직 안 끝난 품목 ${todo.length+par
 ${calls()}<h3 id="d3">조사자별</h3><div class="sc"><table class="adm"><tr><th>이름</th><th>조사 건수</th><th>확인한 LOT</th><th>마지막 조사</th><th>지금</th></tr>${ids.map(u=>{const x=U()[u],on=x&&now()-x.t<180000;return`<tr><td>${who(u)}</td><td>${per[u]?.g||0}</td><td>${per[u]?.l||0}</td><td>${per[u]?.t?hm(per[u].t):'-'}</td><td>${on?`<b class="on">접속 중</b>${byId[x.i]?`<br>${esc(byId[x.i].p)}`:''}`:x?.t?hm(x.t)+' 접속':x?'나감':'접속 안 함'}</td></tr>`}).join('')}</table></div>`}
 function dashUI(){const B=$('dash');if(!B||!cur)return;const h=dash();if(h!==dhtml||!B.firstChild){if(!bkt)bkt=setTimeout(()=>{bkt=0;bkUI()},bkGap);dhtml=h;const y=scrollY;B.innerHTML=h;scrollTo(0,y)}}
 document.addEventListener('toggle',e=>{const k=e.target.dataset?.do;if(k)e.target.open?dop.add(k):dop.delete(k)},true);
-const dmenu=()=>`<nav class="dm">${[['d1','진행 현황'],['d2','확인 필요'],['d3','조사자별'],['d4','엑셀·마감'],['d5','백업·복원'],['d6','설정']].map(([k,t])=>`<button data-go="${k}">${t}</button>`).join('')}</nav>`;
+const dmenu=()=>`<nav class="dm">${[['d1','진행 현황'],['d2','확인 필요'],['d3','조사자별'],['d4','엑셀·마감'],['d5','백업·복원'],['d6','설정'],...(pub?[['d7','직원 휴대폰']]:[])].map(([k,t])=>`<button data-go="${k}">${t}</button>`).join('')}</nav>`;
 
 // ================= 백업과 복원 (관리자 화면에서만 씀)
 // 서버: cfg0/<조사> = 복원하면서 명단·설정을 바꿨을 때 그 전 것. bk/<조사> = 마지막 백업 기록, past/<조사> = 새로 시작하기 전의 지난 조사 (재고·결과·사진은 원래 자리에 그대로 있음)
@@ -576,8 +625,8 @@ async function bkUI(){const B=$('bkb');if(!B)return;if($('bkf'))$('bkf').onclick
 (async()=>{
   conn=readHash();if(!conn)return draw();if(!conn.demo)LS.set('conn',conn);
   const b=LS.get('base');if(b?.room===conn.room){cur=b.cur;cfg=b.cfg;stock=b.stock;setMe();build(stock);const s=LS.get('S');if(s?.sid===cur.sid)S=s.S}
-  const o=LS.get('out');if(o?.room===conn.room)out=o.out;
-  history.replaceState({page:'',kind:null,open:null},'');draw();if(cur){listen();if(me)hello()}flush();sendPics();watch();
+  const o=LS.get('out');if(o?.room===conn.room)out=o.out;const bd=LS.get('bad');if(bd?.room===conn.room)bad=bd.bad;
+  history.replaceState({page:'',kind:null,open:null},'');draw();if(cur){listen();if(me)hello()}flush();sendPics();watch();unbad();
   if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 }
