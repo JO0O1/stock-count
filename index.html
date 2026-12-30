@@ -108,6 +108,17 @@ summary,#m>button:not(.p):not(.g):not(.r):not(.rn),.rr{background:#fff}.box:not(
 @media(max-width:389px){#hd .w{gap:6px;padding-inline:10px}#hd button{padding:4px 9px;font-size:17px}#net{font-size:15px}dialog{padding:16px}#kp .b{bottom:-16px;margin:8px -16px -16px;padding:8px 16px 12px}.k button{padding:4px}.fe button{font-size:17px;padding:4px}.three button{font-size:16px;padding:0;letter-spacing:-.03em}}
 @media(max-height:740px) and (max-width:699px){#kt span:first-child{font-size:22px!important}#kv{min-height:56px;font-size:36px;margin:6px 0}.k{gap:6px}.k button{min-height:52px;font-size:25px}#kmw p{margin:4px 0}#km{min-height:46px;height:46px;padding:6px 12px}#kp .b button{min-height:54px}}
 @media(max-height:600px) and (max-width:699px){.k button{min-height:46px}#kv{min-height:48px;font-size:32px}}
+/* 관리자 대시보드 */
+input[type=file]{max-width:100%}
+.dm{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.dm button{min-height:48px;font-size:17px;padding:4px;border-width:1.5px;word-break:keep-all}@media(min-width:700px){.dm{grid-template-columns:repeat(6,1fr)}}
+#dash h3,#d4,#d5,#d6{scroll-margin-top:84px}#dash{word-break:keep-all}#dash h4{margin:0 0 8px;font-size:19px}#dash .bar{background:#d6dce2}
+.dp{display:flex;align-items:center;gap:14px;margin:8px 0 14px}.dp b{font-size:38px;line-height:1}.dp .bar{height:16px;flex:1}
+.dt{display:grid;grid-template-columns:1fr 1fr;gap:8px}.dt>div{background:#fff;border:1.5px solid var(--edge);border-radius:12px;padding:10px 14px;font-size:17px}.dt b{display:block;font-size:30px;line-height:1.15}.dt .ts{background:var(--badb);color:var(--bad)}.dt .tp{background:var(--wab);color:var(--wa)}.dt .td{background:var(--okb);color:var(--ok)}@media(min-width:700px){.dt{grid-template-columns:repeat(4,1fr)}}
+.dg2{display:grid;gap:12px;margin-top:12px}.dg2 section{background:#fff;border:1.5px solid var(--edge);border-radius:14px;padding:14px 16px}@media(min-width:900px){.dg2{grid-template-columns:1fr 1fr;align-items:start}}
+.dr{display:grid;grid-template-columns:1fr auto;gap:4px 10px;margin:10px 0 0;font-size:18px}.dr em{font-style:normal;font-weight:700}.dr .bar{grid-column:1/-1}
+#dash summary{min-height:52px;font-size:18px;padding:4px 14px;background:#fff}.dg2 summary{margin:8px 0 4px!important;min-height:44px!important;font-weight:500;border-width:1.5px}
+#dash details ul{max-height:60dvh;overflow:auto;background:#fff;border-radius:12px;padding:0 12px}.nl{color:var(--bad)}#dash .on{color:var(--ok)}#dash .adm{background:#fff;width:100%}#dash .adm td{overflow-wrap:normal}
+#bkd p{margin:10px 0}#bkl li{background:#fff;padding:10px 12px;border-radius:12px;border:0;margin:8px 0}
 </style></head><body>
 <div id="hd"><div class="w"><button id="bk" hidden>← 뒤로</button><div id="net" role="status"></div><button id="hp">도움말</button><span id="me"></span></div></div>
 <main class="w" id="m"></main>
@@ -116,5 +127,5 @@ summary,#m>button:not(.p):not(.g):not(.r):not(.rn),.rr{background:#fff}.box:not(
 <div id="to" role="status" hidden></div><input type="file" id="ph" accept="image/*" capture="environment" hidden>
 <dialog id="kp"><b id="kt"></b><div id="kv"></div><div class="k" id="kk"></div><div id="kmw"><p class="mut">메모 (선택)</p><textarea id="km" rows="2" placeholder="예: 박스 파손"></textarea></div><div class="b"><button id="kx">취소</button><button id="ko" class="g">저장</button></div></dialog>
 <dialog id="ds"><div id="dt"></div><div id="db"></div></dialog>
-<script src="lib/xlsx.full.min.js" defer></script><script src="lib/qrcode.js" defer></script><script src="lib/barcode.js?v=31" defer></script><script src="app.js?v=31" defer></script>
+<script src="lib/xlsx.full.min.js" defer></script><script src="lib/qrcode.js" defer></script><script src="lib/barcode.js?v=32" defer></script><script src="app.js?v=32" defer></script>
 </body></html>

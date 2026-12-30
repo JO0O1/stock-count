@@ -45,7 +45,7 @@ function listen(){
 }
 let ct;async function watch(){ // 새 조사가 시작됐는지 확인
   clearTimeout(ct);try{const c=await getp('cur');if(!live&&c&&cur?.sid===c.sid&&!stream)listen();if(c&&(c.sid!==cur?.sid||(c.rev||0)!==(cur.rev||0)))await load(c);else if(c&&cur){if(!!c.end!==!!cur.end){cur=c;draw()}const g=await getp('cfg');if(g&&JSON.stringify([g.users,g.dong])!==JSON.stringify([cfg.users,cfg.dong])){cfg.users=g.users;cfg.dong=g.dong;setMe();LS.set('base',{room:conn.room,cur,cfg,stock});draw(1)}}else if(!c&&!cur)draw()}catch{}ct=setTimeout(watch,cur?25000:6000)}
-async function load(c){const [s,g]=await Promise.all([getp('stock/'+c.sid),getp('cfg')]);if(!s)return;cur=c;cfg=g||{};stock=JSON.parse(s);S={};open=null;kind=null;setMe();build(stock);LS.set('base',{room:conn.room,cur,cfg,stock});out=out.filter(u=>Object.keys(u).some(k=>k.includes(c.sid)));if(me)hello();listen();draw()}
+async function load(c){const [s,g]=await Promise.all([getp('stock/'+c.sid),getp('cfg')]);if(!s)return;cur=c;cfg=g||{};stock=JSON.parse(s);S={};open=null;kind=null;setMe();build(stock);LS.set('base',{room:conn.room,cur,cfg,stock});if(me)hello();listen();draw()}
 addEventListener('online',()=>{listen();flush()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&conn){if(!conn.demo&&cur)listen();flush();watch();if(me&&cur)hello()}});
 function net(){const n=$('net');n.className=live||!cur?'':'off';const N=out.length+(pq?.length||0);n.textContent=!cur?'':N?(live?'보내는 중':`인터넷 끊김. ${N}건은 휴대폰에 저장됨`):live?(conn.demo?'연습용':'저장됨'):'인터넷 연결 중'}
@@ -108,7 +108,7 @@ function draw(f){
   if(!f&&ae&&M.contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)&&ae.value&&ae.id!=='q')return; // 쓰고 있는 글자를 지우지 않음
   if(page==='help')return void(M.innerHTML=help());
   if(page==='fb'&&me&&cur){if(f||!M.querySelector('#fbf'))fbDraw();return}
-  if(!conn||page==='admin'){if(f||!M.querySelector('[data-ad]'))admin();return} // 파일을 고르는 중에 화면이 바뀌지 않게
+  if(!conn||page==='admin'){if(f||!M.querySelector('[data-ad]'))admin();else dashUI();return} // 파일을 고르는 중에 화면이 바뀌지 않게
   if(!cur)return void(M.innerHTML=`<h1>아직 시작 전입니다</h1><p>담당자가 재고 파일을 올리면 자동으로 시작됩니다. 이 화면을 켜 두세요.</p><p><button data-p="admin">관리자</button></p>`);
   if(!me)return M.querySelector('.tm')&&!f?0:void(M.innerHTML=`<h1>이름을 누르세요</h1>${team().length?`<div class="tm">${team().map(([id,n])=>`<button data-u="${esc(id)}" style="--c:${color(mem(id))}">${esc(n)}<small>${esc(id)}</small></button>`).join('')}</div><p class="mut">조사자마다 색이 다릅니다. 누가 조사했는지 색으로 표시됩니다.</p>`:'<p class="tm">조사자 명단이 없습니다. 담당자에게 알려 주세요.</p>'}<p style="margin-top:28px"><button data-p="admin">관리자</button></p>`);
   calc();const it=byId[open];
@@ -231,7 +231,7 @@ function askCount(it,g){const u=ut(it,g.q),x=gst(g),oth=cby(g).filter(k=>k!==me.
 $('m').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset,it=byId[open],G=()=>it.g[b.closest('[data-g]').dataset.g];
   if(d.fe!==undefined){fb.e=+d.fe;fbDraw()}else if(d.fb!==undefined){const i=+d.fb;fb.b=fb.b.includes(i)?fb.b.filter(x=>x!==i):[...fb.b,i];fbDraw()}else if(d.fs!==undefined)fbSend();
-  else if(d.p)nav({page:d.p});else if(d.back!==undefined)history.back();else if(d.u)login(d.u);
+  else if(d.go)$(d.go)?.scrollIntoView({behavior:'smooth'});else if(d.p)nav({page:d.p});else if(d.back!==undefined)history.back();else if(d.u)login(d.u);
   else if(d.mo){mo.has(d.mo)?mo.delete(d.mo):mo.add(d.mo);draw();[...document.querySelectorAll('[data-mo]')].find(x=>x.dataset.mo===d.mo)?.focus({preventScroll:true})}
   else if(d.k){if(d.k[0]==='@')mo.clear();nav({kind:d.k})}else if(d.i)nav({kind,open:d.i});
   else if(d.ry||d.rn||d.rq||d.rx){if(RO())return;const l=d.ry||d.rn||d.rq||d.rx,o=lots[l],i=o.it.id,ok=n=>{send({[`l/${l}`]:{u:me.id,t:now(),i,v:1,...(n==null?{}:{q:n})},[`z/${l}`]:null},{a:n==null?'투입중 맞음':'투입중 수량 다름',l,...(n==null?{}:{n})});toast('저장했습니다','ok')},no=()=>{send({[`z/${l}`]:{u:me.id,t:now(),i},[`l/${l}`]:null},{a:'투입중 없음',l});toast('실물 없음으로 저장했습니다','ok')};
@@ -369,18 +369,16 @@ async function admin(){
       for(const db of L){conn={db,room};try{await patch(o);if((await getp('pin'))!==o.pin)throw Error('저장 확인 실패');history.replaceState(null,'','#'+mkHash(conn));LS.set('conn',conn);au=true;page='admin';draw(1);watch();return}catch(e){if(e.status===401||e.status===403)er='서버는 찾았는데 규칙이 막고 있습니다. 규칙을 붙여 넣고 게시를 눌렀는지 확인해 주세요.'}}
       conn=null;cfg={};$('mk').disabled=false;toast(er||'서버를 찾지 못했습니다. 데이터 탭 위쪽의 https 주소를 넣어 주세요.','bad')};return}
   if(!au){M.innerHTML=`<h1 data-ad>관리자 비밀번호</h1><input class="big" id="pw" type="password" inputmode="numeric"><p></p><button class="p full" id="in">들어가기</button>`;$('in').onclick=async()=>{try{const p=await getp('pin');if(!p&&conn.demo||p===await sha($('pw').value.trim())){au=true;$('pw').blur();$('pw').value='';admin()}else toast('비밀번호가 다릅니다','bad')}catch{toast('인터넷 연결을 확인해 주세요','bad')}};return}
-  calc();const D=cur?diffs():[],n=k=>D.filter(x=>x[0]===k).length,per={};for(const l in S.l||{})(per[S.l[l].u]??={l:0,g:0}).l++;for(const g in S.c||{})for(const u in S.c[g])(per[u]??={l:0,g:0}).g++;
-  M.innerHTML=`<h1 data-ad>관리자</h1><button id="rf">새로 보기</button>${cur?`<p>${esc(cur.name)} · ${items.length}개 중 ${items.filter(i=>FIN(i.st.s)).length}개 끝남${cur.end?' · <b>마감됨</b>':''}</p>
-<div class="box">차이 확인할 품목 <b>${items.filter(i=>i.st.s==='scan').length}</b><br>실물 없음 <b>${n('실물 없음')}</b> · 전산 없음 <b>${n('전산 없음')}</b> · 태그 못 읽음 <b>${n('태그 못 읽음')}</b> · 수량 다름 <b>${n('수량 다름')}</b><br>투입중 확인 남음 <b>${items.reduce((a,i)=>a+i.st.rl,0)}</b> · 투입중인데 없음 <b>${n('투입중인데 없음')}</b> · 투입중 수량 다름 <b>${n('투입중 수량 다름')}</b></div>
-${calls()}<button class="g full" id="xl">결과 엑셀 받기</button><p></p><button class="full" id="en">${cur.end?'다시 열기':'재고조사 마감하기'}</button>
-${fbAdmin()}<h3>조사자별</h3><div class="sc"><table class="adm"><tr><th>이름</th><th>조사 건수</th><th>확인한 LOT</th><th>마지막 접속</th></tr>${Object.keys(U()).map(u=>`<tr><td>${who(u)}</td><td>${per[u]?.g||0}</td><td>${per[u]?.l||0}</td><td>${U()[u].t?new Date(U()[u].t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'나감'}</td></tr>`).join('')}</table></div>`:''}
-<h3>조사자 명단</h3><p>한 줄에 한 명씩 "M_02 홍길동"처럼 쓰세요.</p><textarea id="tu" rows="9">${esc(team().map(x=>x.join(' ')).join('\n'))}</textarea><p></p><button id="ts">명단 저장</button>${items.some(i=>i.run.length)?`<details id="dgs"><summary>설비별 동 바꾸기</summary><p>처음에는 전산 창고를 보고 자동으로 나눕니다. 실제와 다른 설비만 바꾸세요. 고르면 바로 저장됩니다.</p>${Object.keys(mcEv()).sort((a,b)=>byN(dong(a),dong(b))||byN(a,b)).map(k=>`<label class="dgl"><span>${esc(k)}</span><select data-dg="${esc(k)}">${[...new Set([dong(k),...DG])].sort(byN).map(d=>`<option value="${esc(d)}"${d===dong(k)?' selected':''}>${esc(dn(d))}</option>`).join('')}</select></label>`).join('')}</details>`:''}<h3>재고 파일 올리기</h3><p>현재고조회 엑셀을 고르세요. 미리 조사한 결과가 있으면 남길지 묻습니다. 처음에는 품목기준.json도 같이 고르세요.</p><input type="file" id="f" multiple accept=".xlsx,.xls,.json"><p id="fe" class="mut">${cfg.mst?'품목기준이 들어 있습니다.':'품목기준이 아직 없습니다.'}</p>
+  M.innerHTML=`<h1 data-ad>관리자</h1><button id="rf">새로 보기</button>${cur?`${dmenu()}<div id="dash"></div><h3 id="d4">엑셀과 마감</h3><button class="g full" id="xl">결과 엑셀 받기</button><p></p><button class="full" id="en">${cur.end?'다시 열기':'재고조사 마감하기'}</button>
+${bkBox()}
+${fbAdmin()}`:bkBox()}
+<h3 id="d6">조사자 명단</h3><p>한 줄에 한 명씩 "M_02 홍길동"처럼 쓰세요.</p><textarea id="tu" rows="9">${esc(team().map(x=>x.join(' ')).join('\n'))}</textarea><p></p><button id="ts">명단 저장</button>${items.some(i=>i.run.length)?`<details id="dgs"><summary>설비별 동 바꾸기</summary><p>처음에는 전산 창고를 보고 자동으로 나눕니다. 실제와 다른 설비만 바꾸세요. 고르면 바로 저장됩니다.</p>${Object.keys(mcEv()).sort((a,b)=>byN(dong(a),dong(b))||byN(a,b)).map(k=>`<label class="dgl"><span>${esc(k)}</span><select data-dg="${esc(k)}">${[...new Set([dong(k),...DG])].sort(byN).map(d=>`<option value="${esc(d)}"${d===dong(k)?' selected':''}>${esc(dn(d))}</option>`).join('')}</select></label>`).join('')}</details>`:''}<h3>재고 파일 올리기</h3><p>현재고조회 엑셀을 고르세요. 미리 조사한 결과가 있으면 남길지 묻습니다. 처음에는 품목기준.json도 같이 고르세요.</p><input type="file" id="f" multiple accept=".xlsx,.xls,.json"><p id="fe" class="mut">${cfg.mst?'품목기준이 들어 있습니다.':'품목기준이 아직 없습니다.'}</p>
 ${conn.demo?'':`<h3>직원에게 보낼 주소</h3><div id="qr"></div><p style="overflow-wrap:anywhere" class="mut">${esc(linkOf(conn))}</p><button id="cp">주소 복사</button><p class="mut">이 주소를 아는 사람은 재고를 볼 수 있으니 직원에게만 보내세요.</p>`}`;
   if(!conn.demo&&window.qrcode){const q=qrcode(0,'M');q.addData(linkOf(conn));q.make();$('qr').innerHTML=q.createSvgTag({cellSize:4,margin:4,scalable:true});$('cp').onclick=()=>navigator.clipboard.writeText(linkOf(conn)).then(()=>toast('복사했습니다','ok'),()=>toast('주소를 길게 눌러 복사해 주세요','bad'))}
   $('ts').onclick=async()=>{const a=$('tu').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=/^(\w+)\s+(.+)$/.exec(l);return m&&[m[1],m[2].trim()]});if(!a.length||a.includes(null)||new Set(a.map(x=>x&&x[0])).size!==a.length)return toast('아이디와 이름을 다시 확인해 주세요. 같은 아이디는 두 번 쓸 수 없습니다','bad');try{await patch({'cfg/users':a});cfg.users=a;setMe();$('tu').blur();toast('명단을 저장했습니다','ok')}catch{toast('저장하지 못했습니다','bad')}};
   if($('dgs'))$('dgs').onchange=async e=>{const k=e.target.dataset.dg,v=e.target.value,was=dong(k),a=[...(cfg.dong||[]).filter(x=>x[0]!==k),[k,v]];try{await patch({'cfg/dong':a});cfg.dong=a;LS.set('base',{room:conn.room,cur,cfg,stock});toast(`${k}: ${dn(v)}으로 저장했습니다`,'ok')}catch{e.target.value=was;toast('저장하지 못했습니다','bad')}};
-  $('rf').onclick=()=>draw(1);$('f').onchange=e=>upload([...e.target.files]);
-  if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없고, 첫 화면에 의견 남기기가 크게 나옵니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};await patch({cur:c});cur=c;draw(1)}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
+  dhtml='';dashUI();bkUI();$('rf').onclick=()=>draw(1);$('f').onchange=e=>upload([...e.target.files]);
+  if(cur){$('xl').onclick=result;$('en').onclick=()=>dlg(`<h2>${cur.end?'다시 열까요?':'마감할까요?'}</h2><p>${cur.end?'직원들이 다시 고칠 수 있게 됩니다.':'마감하면 직원들이 더 고칠 수 없고, 첫 화면에 의견 남기기가 크게 나옵니다.'}</p>`,[[cur.end?'다시 열기':'마감하기','p',async()=>{try{const c={...cur,end:!cur.end};await patch({cur:c});cur=c;draw(1);if(c.end)dlg('<h2>마감했습니다</h2><p>최종 결과와 사진을 백업 파일로 받아 두세요.</p>',[['백업 파일 받기','g',()=>bkFile()],['나중에 하기','',()=>{}]])}catch{toast('저장하지 못했습니다','bad')}}],['취소','',()=>{}]])}
 }
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('jaego'+s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
 function parse(ab){
@@ -393,11 +391,11 @@ async function upload(fs){
   try{let rows,g;for(const f of fs){if(/\.json$/i.test(f.name)){g=JSON.parse(await f.text());if(!Array.isArray(g.list)||!Array.isArray(g.box))throw Error('품목기준 파일이 아닙니다.')}else rows=parse(await f.arrayBuffer())}
     if(g&&!rows){cfg={...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})};await patch({cfg});if(cur){build(stock)}toast('품목기준을 저장했습니다','ok');return draw(1)}if(!rows)return;
     const mst=g?{...cfg,mst:{list:g.list,box:g.box},...(g.users?{users:g.users}:{})}:null,mcs=[...new Set([...(cfg.mcs||[]),...rows.mcs])],addCfg=o=>{if(mst)o.cfg={...mst,mcs};else o['cfg/mcs']=mcs};
-    const fresh=()=>dlg(`<h2>처음부터 새로 시작할까요?</h2><p>${num(rows.length)}개 LOT. 모든 휴대폰이 새 조사로 바뀝니다. ${cur?'<b>지금까지 조사한 결과는 사라집니다.</b> 지난 결과가 필요하면 먼저 엑셀로 받아 두세요.':''}</p>`,[['시작하기','p',async()=>{try{const n=new Date(),z=x=>String(x).padStart(2,'0'),c={sid:rid(10),name:`${n.getFullYear()}-${z(n.getMonth()+1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`,at:now()};
-      const o={['stock/'+c.sid]:JSON.stringify(rows),cur:c};addCfg(o);if(cur){o['stock/'+cur.sid]=null;o['pic/'+cur.sid]=null}await patch(o);page='admin';await load(c);draw(1);toast('시작했습니다','ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['취소','',()=>{}]]);
+    const fresh=()=>bkGate(()=>dlg(`<h2>처음부터 새로 시작할까요?</h2><p>${num(rows.length)}개 LOT. 모든 휴대폰이 새 조사로 바뀝니다. ${cur?'<b>지금까지 조사한 결과는 화면에서 사라집니다.</b> 되돌리려면 관리자 화면의 "복원하기"를 쓰세요.':''}</p>`,[['시작하기','p',async()=>{try{const n=new Date(),z=x=>String(x).padStart(2,'0'),c={sid:rid(10),name:`${n.getFullYear()}-${z(n.getMonth()+1)}-${z(n.getDate())} ${z(n.getHours())}:${z(n.getMinutes())}`,at:now()};
+      const o={['stock/'+c.sid]:JSON.stringify(rows),cur:c};addCfg(o);await patch(await bkPast(o));page='admin';await load(c);draw(1);toast('시작했습니다','ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['취소','',()=>{}]]));
     calc();if(!cur||cur.end||now()-cur.at>10*864e5||!items.some(i=>i.st.by.length))return fresh();
     if(!live||out.length)return toast('인터넷 연결을 확인하고 다시 해 주세요','bad');
-    const m0=merge(rows);dlg(`<h2>미리 조사한 결과를 남길까요?</h2><p>재고가 그대로인 <b>${m0.keep}개 품목은 조사 결과를 남기고</b>, 조사 후 재고가 변동된 <b>${m0.re}개 품목만 재조사</b>로 표시합니다.</p>`,[['조사 결과는 두고 재고만 갱신','p',async()=>{try{calc();const m=merge(rows),b=`s/${cur.sid}/`,c={...cur,rev:(cur.rev||0)+1},o={['stock/'+cur.sid]:JSON.stringify(rows),cur:c};addCfg(o);for(const k in m.del)o[b+k]=m.del[k];await patch(o);page='admin';await load(c);draw(1);toast(`갱신했습니다. ${m.keep}개는 그대로, ${m.re}개는 재조사`,'ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['처음부터 새로 시작','r',()=>setTimeout(fresh,50)],['취소','',()=>{}]])
+    const m0=merge(rows);dlg(`<h2>미리 조사한 결과를 남길까요?</h2><p>재고가 그대로인 <b>${m0.keep}개 품목은 조사 결과를 남기고</b>, 조사 후 재고가 변동된 <b>${m0.re}개 품목만 재조사</b>로 표시합니다.</p>`,[['조사 결과는 두고 재고만 갱신','p',async()=>{try{calc();const m=merge(rows),b=`s/${cur.sid}/`,c={...cur,rev:(cur.rev||0)+1},o={['stock/'+cur.sid]:JSON.stringify(rows),cur:c};addCfg(o);for(const k in m.del)o[b+k]=m.del[k];await patch(o);page='admin';await load(c);draw(1);toast(`갱신했습니다. ${m.keep}개는 그대로, ${m.re}개는 재조사`,'ok')}catch(e){toast('올리지 못했습니다. '+e.message,'bad')}}],['먼저 백업 파일 받기','',()=>setTimeout(()=>bkFile(()=>upload(fs)),50)],['처음부터 새로 시작','r',()=>setTimeout(fresh,50)],['취소','',()=>{}]])
   }catch(e){$('fe').textContent=e.message}}
 // 관리자가 가서 바코드를 확인하거나 새로 붙일 박스
 function calls(){const L=[];for(const it of items){it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push([it,`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,cby(g)])});for(const l of EX[it.id]||[])L.push([it,`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);for(const k of XR[it.id]||[])L.push([it,'바코드 훼손',[S.x[k].u],k])}for(const k of XR.etc||[])L.push([{p:'품목 모름'},'바코드 훼손',[S.x[k].u],k]);for(const l of EX.etc||[])L.push([{p:'품목 모름'},`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);
@@ -434,6 +432,110 @@ async function result(){
   add('기록',[['시각','이름','한 일','PART-NO','수량 묶음','입력값','LOT-NO','메모'],...Object.values(H).sort((a,b)=>a.t-b.t).map(h=>[new Date(h.t).toLocaleString('ko-KR'),nm(h.u),h.a,byId[h.i]?.p||lots[h.l]?.it.p||'',h.q??'',h.n??'',h.l||'',h.w||''])],[22,12,14,30,10,8,22,40]);
   if(fbs().length)add('의견',[['쓰기 어땠나요','불편한 점','하고 싶은 말'],...fbs().map(x=>[FE[x.e]||'',Object.values(x.b||{}).map(i=>FB[i]).join(', '),x.w||''])],[14,60,60]);
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})]));a.download=`재고조사 결과_${cur.name.replace(/[:\/]/g,'.')}.xlsx`;document.body.append(a);a.click();a.remove()}
+
+// ================= 관리자 대시보드. 조사 결과가 들어올 때마다 자동으로 바뀜
+let dhtml='',bkt;const dop=new Set(); // 펼쳐 둔 칸은 새로 그려도 그대로 둠
+const pct=(a,b)=>b?Math.floor(a/b*100):0,hm=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+function dash(){
+  calc();const D=diffs(),n=k=>D.filter(x=>x[0]===k).length,is=s=>items.filter(i=>i.st.s===s),dn1=items.filter(i=>FIN(i.st.s)).length,per={},P=u=>per[u]??={l:0,g:0,t:0};
+  for(const l in S.l||{}){const m=S.l[l],x=P(m.u);x.l++;x.t=Math.max(x.t,m.t||0)}for(const g in S.c||{})for(const u in S.c[g]){const x=P(u);x.g++;x.t=Math.max(x.t,S.c[g][u].t||0)}for(const l in S.z||{}){const x=P(S.z[l].u);x.t=Math.max(x.t,S.z[l].t||0)}
+  const go=(i,t)=>`<li><i><b>${esc(i.p)}</b><br><span class="mut">${t}</span></i>${i.st.by.map(who).join(' ')}${me?`<button data-i="${esc(i.id)}">보기</button>`:''}</li>`,
+    det=(k,t,h)=>`<details data-do="${k}"${dop.has(k)?' open':''}><summary>${t}</summary>${h}</details>`,row=(t,a,b,x='')=>`<div class="dr"><span>${esc(t)}</span><em>${num(a)} / ${num(b)}${x}</em><div class="bar"><i style="width:${pct(a,b)}%"></i></div></div>`,
+    cell=(s,a,t)=>`<div class="${a.length?s:''}"><b>${num(a.length)}</b>${t}</div>`;
+  const m=mcEv(),g={};for(const k in m)(g[dong(k)]??=[]).push(k);const ids=[...new Set([...team().map(x=>x[0]),...Object.keys(U())])],todo=is('todo'),part=is('part'),scan=is('scan');
+  return`<h3 id="d1">진행 현황</h3><p>${esc(cur.name)} · ${items.length}개 중 ${dn1}개 끝남${cur.end?' · <b>마감됨</b>':''}</p>
+<div class="dp"><b>${pct(dn1,items.length)}%</b><div class="bar"><i style="width:${pct(dn1,items.length)}%"></i></div></div>
+<div class="dt">${cell('tn',todo,'미조사')}${cell('tp',part,'조사 중')}${cell('ts',scan,'차이 확인 필요')}<div class="td"><b>${num(dn1)}</b>완료</div></div>
+<div class="dg2"><section><h4>구분별 완료 품목</h4>${KN.map(k=>{const a=items.filter(i=>i.k===k);return a.length?row(k,a.filter(i=>FIN(i.st.s)).length,a.length):''}).join('')}</section>
+<section><h4>투입중 확인 (동별 LOT)</h4>${Object.keys(g).sort((a,b)=>(a==='동 미정')-(b==='동 미정')||byN(a,b)).map(d=>{const L=g[d].flatMap(k=>m[k]);return row(dn(d),L.length-left(L),L.length)+det('mc'+d,`${esc(dn(d))} 설비 ${g[d].length}대 보기`,`<ul>${g[d].sort(byN).map(k=>`<li><i>${esc(k)}</i><b class="${m[k].length&&left(m[k])?'nl':''}">${m[k].length?leftT(m[k]):'투입 없음'}</b></li>`).join('')}</ul>`)}).join('')||'<p>투입중인 LOT이 없습니다.</p>'}</section></div>
+<h3 id="d2">확인 필요</h3><div class="box">차이 확인할 품목 <b>${scan.length}</b><br>실물 없음 <b>${n('실물 없음')}</b> · 전산 없음 <b>${n('전산 없음')}</b> · 태그 못 읽음 <b>${n('태그 못 읽음')}</b> · 수량 다름 <b>${n('수량 다름')}</b><br>투입중 확인 남음 <b>${items.reduce((a,i)=>a+i.st.rl,0)}</b> · 투입중인데 없음 <b>${n('투입중인데 없음')}</b> · 투입중 수량 다름 <b>${n('투입중 수량 다름')}</b></div>
+${scan.length?det('scan',`차이 확인할 품목 ${scan.length}개`,`<ul>${scan.map(i=>go(i,`${i.st.need}개 중 ${i.st.got}개 확인`)).join('')}</ul>`):''}
+${D.length?det('diff',`불일치 목록 ${D.length}건`,`<div class="sc"><table class="adm"><tr><th>차이</th><th>품번</th><th>LOT</th><th>전산</th><th>실물</th><th>확인한 사람</th></tr>${D.map(x=>`<tr><td>${esc(x[0])}</td><td>${esc(x[2])}</td><td>${esc(x[4])}</td><td>${x[5]===''?'':num(x[5])}</td><td>${x[6]===''?'':num(x[6])}</td><td>${esc(x[8])}</td></tr>`).join('')}</table></div>`):''}
+${todo.length+part.length?det('todo',`아직 안 끝난 품목 ${todo.length+part.length}개`,`<ul>${[...part.map(i=>[i,'조사 중']),...todo.map(i=>[i,'미조사'])].map(([i,t])=>go(i,`${esc(i.k)} · ${t}${i.st.rl?` · 투입중 ${i.st.rl}개 남음`:''}`)).join('')}</ul>`):''}
+${calls()}<h3 id="d3">조사자별</h3><div class="sc"><table class="adm"><tr><th>이름</th><th>조사 건수</th><th>확인한 LOT</th><th>마지막 조사</th><th>지금</th></tr>${ids.map(u=>{const x=U()[u],on=x&&now()-x.t<180000;return`<tr><td>${who(u)}</td><td>${per[u]?.g||0}</td><td>${per[u]?.l||0}</td><td>${per[u]?.t?hm(per[u].t):'-'}</td><td>${on?`<b class="on">접속 중</b>${byId[x.i]?`<br>${esc(byId[x.i].p)}`:''}`:x?.t?hm(x.t)+' 접속':x?'나감':'접속 안 함'}</td></tr>`}).join('')}</table></div>`}
+function dashUI(){const B=$('dash');if(!B||!cur)return;const h=dash();if(h!==dhtml||!B.firstChild){clearTimeout(bkt);bkt=setTimeout(bkUI,1000);dhtml=h;const y=scrollY;B.innerHTML=h;scrollTo(0,y)}}
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.do;if(k)e.target.open?dop.add(k):dop.delete(k)},true);
+const dmenu=()=>`<nav class="dm">${[['d1','진행 현황'],['d2','확인 필요'],['d3','조사자별'],['d4','엑셀·마감'],['d5','백업·복원'],['d6','설정']].map(([k,t])=>`<button data-go="${k}">${t}</button>`).join('')}</nav>`;
+
+// ================= 백업과 복원 (관리자 화면에서만 씀)
+// 서버: bk/<조사> = 마지막 백업 기록, past/<조사> = 새로 시작하기 전의 지난 조사 (재고·결과·사진은 원래 자리에 그대로 있음)
+const BKV=1,BKG=['u','c','l','z','x','m','g','f'];
+// 결과가 바뀌었는지 비교하는 값. 접속 시간(u)은 빼고, 칸 순서가 달라도 같은 값이 나옴
+const canon=v=>{if(!v||typeof v!=='object')return JSON.stringify(v);const a=[];for(const k of Object.keys(v).sort()){const x=v[k]==null?'':canon(v[k]);if(x&&x!=='{}')a.push(JSON.stringify(k)+':'+x)}return`{${a.join()}}`}; // 빈 칸은 서버가 저장하지 않으므로 뺌
+const bkSig=(s,stock,end)=>{const o={...(s||{})};delete o.u;return sha(canon(o)+'|'+JSON.stringify(JSON.parse(stock||'[]'))+'|'+!!end)};
+const bkN=(s,st)=>({r:(()=>{try{return JSON.parse(st).length}catch{return 0}})(),c:Object.keys(s?.c||{}).length,l:Object.keys(s?.l||{}).length,z:Object.keys(s?.z||{}).length,x:Object.keys(s?.x||{}).length,p:Object.values(s?.x||{}).filter(x=>x.p).length});
+const bkHas=s=>['c','l','z','x','m','f'].some(k=>s?.[k]&&Object.keys(s[k]).length);
+const bkT=t=>new Date(t).toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+const bkTxt=n=>`재고 LOT <b>${num(n.r)}개</b> · 수량 입력 <b>${num(n.c)}칸</b> · 확인한 LOT <b>${num(n.l)}개</b> · 실물 없음 <b>${num(n.z)}개</b> · 바코드 훼손 <b>${num(n.x)}개</b> (사진 ${num(n.p)}장)`;
+let bkBusy=false;
+
+// 서버에 있는 지금 조사를 통째로 읽음. 화면이 아니라 서버 것을 백업해야 모두의 결과가 들어감
+async function bkRead(say=()=>{}){
+  const c=cur,[st,s,h]=await Promise.all([getp('stock/'+c.sid),getp('s/'+c.sid),getp('h/'+c.sid)]);if(!st)throw Error('서버에서 재고를 읽지 못했습니다.');
+  const pic={},ks=Object.keys(s?.x||{}).filter(k=>s.x[k].p);let miss=0;
+  for(let i=0;i<ks.length;i++){say(`사진 ${i+1} / ${ks.length}장 받는 중입니다`);const d=await getp(`pic/${c.sid}/${ks[i]}`);if(d)pic[ks[i]]=d;else miss++}
+  return{cur:c,stock:st,s:s||{},h:h||{},pic,miss}}
+async function bkFile(done){
+  if(bkBusy)return;if(!cur)return toast('백업할 조사가 없습니다','bad');
+  if(out.length||pq.length)return toast('아직 보내는 중인 것이 있습니다. 위에 "저장됨"이 나오면 다시 누르세요','bad');
+  bkBusy=true;toast('백업 파일을 만드는 중입니다');
+  try{const d=await bkRead(t=>toast(t)),{users,mst,dong,mcs}=cfg,body={cur:d.cur,cfg:{users:users||[],mst:mst||{},dong:dong||[],mcs:mcs||[]},stock:d.stock,s:d.s,h:d.h,pic:d.pic},at=now();
+    const z=x=>String(x).padStart(2,'0'),n=new Date(at),name=`재고조사백업_${n.getFullYear()}-${z(n.getMonth()+1)}-${z(n.getDate())}_${z(n.getHours())}${z(n.getMinutes())}${z(n.getSeconds())}.json`;
+    const text=JSON.stringify({app:'stock-count-backup',v:BKV,at,sum:await sha(canon(body)),body}),sig=await bkSig(d.s,d.stock,d.cur.end),cn=bkN(d.s,d.stock);
+    const save=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)};
+    const ask=()=>dlg(`<h2>백업 파일이 저장됐나요?</h2><p>다운로드 폴더에 <b>${esc(name)}</b> 파일이 있는지 확인하세요.</p><p>${bkTxt(cn)}</p>${d.miss?`<p><b>사진 ${d.miss}장은 아직 서버에 없습니다.</b> 찍은 휴대폰을 인터넷에 연결한 뒤 다시 백업하세요.</p>`:''}`,[['저장됨 확인','g',async()=>{try{await patch({[`bk/${d.cur.sid}`]:{t:at,sig,n:cn,...(d.miss?{miss:d.miss}:{})}});toast('백업을 기록했습니다','ok');bkUI();done&&setTimeout(done,50)}catch{toast('백업 기록을 저장하지 못했습니다. 다시 해 주세요','bad')}}],['파일 다시 받기','',()=>{save();setTimeout(ask,50)}],['저장 안 됨','',()=>{}]]);
+    save();ask()}
+  catch(e){toast('백업하지 못했습니다. '+(e.status||e.name==='TypeError'||e.name==='AbortError'?'인터넷 연결을 확인해 주세요.':e.message),'bad')}
+  finally{bkBusy=false}}
+
+// 지금 서버 상태가 마지막 백업과 같은가: none 결과 없음, ok 같음, old 바뀜, no 백업 없음
+// 화면 표시는 이미 받아 둔 결과로 비교하고(통신량 절약), 새로 시작할 때는 서버에서 다시 받아 비교함
+async function bkState(mine){const[st,s,b]=mine?[JSON.stringify(stock),S,await getp('bk/'+cur.sid)]:await Promise.all([getp('stock/'+cur.sid),getp('s/'+cur.sid),getp('bk/'+cur.sid)]);
+  return{b,n:bkN(s,st),k:!bkHas(s)?'none':!b?'no':b.miss||b.sig!==await bkSig(s,st,cur.end)?'old':'ok'}}
+// 처음부터 새로 시작하기 전에 반드시 거침
+async function bkGate(next){if(!cur)return next();let r;
+  if(out.length||pq.length)return toast('아직 보내는 중인 것이 있습니다. 위에 "저장됨"이 나오면 다시 하세요','bad');
+  try{r=await bkState()}catch{return toast('인터넷 연결을 확인하고 다시 해 주세요','bad')}
+  if(r.k==='none'||r.k==='ok')return next();
+  dlg(`<h2>먼저 백업하세요</h2><p>${r.k==='no'?'지금 조사는 아직 백업하지 않았습니다.':r.b.miss?'지난 백업에 빠진 사진이 있습니다.':`마지막 백업(${bkT(r.b.t)}) 뒤에 바뀐 내용이 있습니다.`} 백업해야 새로 시작할 수 있습니다.</p><p>${bkTxt(r.n)}</p>`,[['백업 파일 받기','g',()=>bkFile(next)],['취소','',()=>{}]])}
+
+// 지금 조사를 지난 조사로 옮김. 사진은 용량이 커서 최근 3번 것만 서버에 둠
+async function bkPast(o,skip){if(!cur)return o;const p=await getp('past')||{},s=await getp('s/'+cur.sid),st=await getp('stock/'+cur.sid);
+  o['past/'+cur.sid]={c:cur,t:now(),n:bkN(s,st)};
+  Object.entries(p).filter(([k])=>k!==skip&&k!==cur.sid).sort((a,b)=>b[1].t-a[1].t).slice(2).forEach(([k,v])=>{if(!v.np&&v.n?.p){o['pic/'+k]=null;o[`past/${k}/np`]=1}});return o}
+async function bkBack(sid){
+  try{const p=await getp('past/'+sid);if(!p||!await getp('stock/'+sid))return toast('이 조사의 재고가 서버에 없습니다. 백업 파일로 복원하세요','bad');
+    dlg(`<h2>이 조사로 되돌릴까요?</h2><p><b>${esc(p.c.name)}</b> 조사로 모든 휴대폰이 바뀝니다.</p><p>${bkTxt(p.n)}</p>${p.np?'<p>사진은 오래되어 서버에서 지워졌습니다. 사진이 필요하면 백업 파일로 복원하세요.</p>':''}${cur?`<p>지금 조사(${esc(cur.name)})는 지워지지 않고 "지난 조사"에 남습니다.</p>`:''}`,[['되돌리기','p',async()=>{try{const c={...p.c,rev:(p.c.rev||0)+1},o=await bkPast({cur:c},sid);o['past/'+sid]=null;await patch(o);page='admin';await load(c);draw(1);toast('되돌렸습니다','ok')}catch(e){toast('되돌리지 못했습니다. 인터넷 연결을 확인해 주세요','bad')}}],['취소','',()=>{}]])}
+  catch{toast('인터넷 연결을 확인해 주세요','bad')}}
+
+// 파일이 진짜 백업인지, 중간에 바뀌거나 잘리지 않았는지 확인
+async function bkCheck(text){let d;const no=t=>{throw Error(t)};try{d=JSON.parse(text)}catch{no('파일이 잘렸거나 백업 파일이 아닙니다.')}
+  if(d?.app!=='stock-count-backup'||!d.body)no('재고조사 백업 파일이 아닙니다.');if(d.v>BKV)no('더 새로운 버전에서 만든 파일입니다. 화면을 닫았다가 다시 열어 주세요.');
+  const b=d.body;if(d.sum!==await sha(canon(b)))no('파일 내용이 바뀌었거나 손상됐습니다. 다른 백업 파일을 고르세요.');
+  const key=(o,n)=>{if(o&&typeof o==='object'&&n<6)for(const k in o){if(/[.#$[\]\/"'<>&`]/.test(k))no('파일에 잘못된 값이 있습니다.');key(o[k],n+1)}};key(b.s,0);key(b.h,0);key(b.pic,0);
+  if(typeof b.stock!=='string'||!Array.isArray(JSON.parse(b.stock))||!b.cur?.name||Object.keys(b.s).some(k=>!BKG.includes(k))||Object.values(b.s.c||{}).some(c=>Object.values(c).some(x=>typeof x.n!=='number'))||Object.values(b.pic).some(p=>!/^data:image\/jpeg;base64,[\w+/=]+$/.test(p)))no('백업 파일의 형식이 맞지 않습니다.');
+  return d}
+async function bkRestore(f){if(!f||bkBusy)return;if(out.length||pq.length)return toast('아직 보내는 중인 것이 있습니다. 위에 "저장됨"이 나오면 다시 하세요','bad');let d;try{d=await bkCheck(await f.text())}catch(e){return dlg(`<h2>복원할 수 없습니다</h2><p>${esc(e.message)}</p>`,[['확인','p',()=>{}]])}
+  const b=d.body,n=bkN(b.s,b.stock);
+  dlg(`<h2>이 백업으로 복원할까요?</h2><p><b>${esc(b.cur.name)}</b> 조사 · ${bkT(d.at)}에 백업</p><p>${bkTxt(n)}</p><p>모든 휴대폰이 이 조사로 바뀝니다.${cur?` 지금 조사(${esc(cur.name)})는 지워지지 않고 "지난 조사"에 남습니다.`:''}</p>`,[['복원하기','p',async()=>{bkBusy=true;
+    // 새 자리에 먼저 다 쓰고 확인한 다음 마지막에 바꿈. 중간에 끊겨도 지금 조사는 그대로임
+    try{const sid=rid(10),c={...b.cur,sid,rev:0,name:/ \(복원\)$/.test(b.cur.name)?b.cur.name:b.cur.name+' (복원)'};delete c.at;c.at=b.cur.at||d.at;toast('복원하는 중입니다. 화면을 닫지 마세요');
+      const base={['stock/'+sid]:b.stock};if(Object.keys(b.s).length)base['s/'+sid]=b.s;if(Object.keys(b.h).length)base['h/'+sid]=b.h;await patch(base);
+      const ps=Object.entries(b.pic);for(let i=0;i<ps.length;i++){toast(`사진 ${i+1} / ${ps.length}장 넣는 중입니다`);await patch({[`pic/${sid}/${ps[i][0]}`]:ps[i][1]})}
+      const[s2,st2]=await Promise.all([getp('s/'+sid),getp('stock/'+sid)]);if(await bkSig(s2,st2,c.end)!==await bkSig(b.s,b.stock,c.end))throw Error('복원한 내용이 파일과 다릅니다. 지금 조사는 바뀌지 않았습니다.');
+      const o=await bkPast({cur:c});if(!cfg.mst)o.cfg={...b.cfg};o['bk/'+sid]={t:d.at,sig:await bkSig(s2,st2,c.end),n};
+      await patch(o);page='admin';await load(c);draw(1);toast('복원했습니다','ok')}
+    catch(e){toast('복원하지 못했습니다. '+(e.status||/TypeError|AbortError/.test(e.name)?'인터넷 연결을 확인해 주세요. 지금 조사는 그대로입니다.':e.message),'bad')}finally{bkBusy=false}}],['취소','',()=>{}]])}
+
+const bkBox=()=>`<h3 id="d5">백업 및 복원</h3><div id="bkb" class="box">백업 상태를 확인하는 중입니다.</div>${cur?'<button class="full" id="bkf">백업 파일 받기</button>':''}<details id="bkd"><summary>복원하기</summary><p>실수로 새로 시작했거나 결과가 사라졌을 때만 쓰세요. 지금 조사는 지워지지 않고 "지난 조사"에 남습니다.</p><div id="bkl"></div><p><b>백업 파일로 복원</b></p><input type="file" id="bkr" accept=".json,application/json"></details>`;
+async function bkUI(){const B=$('bkb');if(!B)return;if($('bkf'))$('bkf').onclick=()=>bkFile();$('bkr').onchange=e=>{const f=e.target.files[0];e.target.value='';bkRestore(f)};
+  try{const[r,p]=await Promise.all([cur?bkState(1):null,getp('past')]);if($('bkb')!==B)return;
+    const last=r?.b?`마지막 백업: <b>${bkT(r.b.t)}</b>`:'';
+    B.className='box'+(r?.k==='ok'?' ok':r?.k==='old'||r?.k==='no'?' wa':'');
+    B.innerHTML=!r?'진행 중인 조사가 없습니다.':r.k==='none'?`아직 조사한 결과가 없습니다.${last?'<br>'+last:''}`:`<b>${r.k==='ok'?'모두 백업했습니다.':r.k==='no'?'아직 백업하지 않았습니다.':r.b.miss?'지난 백업에 빠진 사진이 있습니다.':'백업 뒤에 바뀐 내용이 있습니다.'}</b><br>${last?last+'<br>':''}${bkTxt(r.n)}`;
+    const L=Object.entries(p||{}).sort((a,b)=>b[1].t-a[1].t);$('bkl').innerHTML=L.length?`<p><b>지난 조사</b></p><ul>${L.map(([k,v])=>`<li><i><b>${esc(v.c?.name)}</b><br><span class="mut">확인한 LOT ${num(v.n?.l||0)}개 · 수량 입력 ${num(v.n?.c||0)}칸</span></i><button data-bk="${esc(k)}">되돌리기</button></li>`).join('')}</ul>`:'<p class="mut">서버에 남아 있는 지난 조사가 없습니다.</p>';
+    $('bkl').onclick=e=>{const k=e.target.closest('[data-bk]')?.dataset.bk;if(k)bkBack(k)}}
+  catch{if($('bkb')===B)B.textContent='백업 상태를 확인하지 못했습니다. 인터넷 연결을 확인하고 "새로 보기"를 누르세요.'}}
 
 // ================= 시작
 (async()=>{
