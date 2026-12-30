@@ -133,7 +133,7 @@ const DN={'A동':'NC동','B동':'프레스동'},dn=d=>DN[d]||d; // 화면에 보
 const DG=['A동','B동','C동','D동','E동','A/S동'];let auto={},mo=new Set();
 const mcAll=()=>{const m={};for(const i of items)for(const o of i.run)(m[o.mc]??=[]).push(o);return m};
 // 전산 창고와 실제 동이 다른 설비 (이름 대신 숫자로 적음)
-const FIX={377295986:'E동'},hs=t=>[...t].reduce((h,c)=>Math.imul(h^c.charCodeAt(),16777619)>>>0,2166136261);
+const FIX={3994102343:'D동',377295986:'E동'},hs=t=>[...t].reduce((h,c)=>Math.imul(h^c.charCodeAt(),16777619)>>>0,2166136261);
 // 투입 LOT이 없어도 재고 파일에 한 번이라도 나온 설비(cfg.mcs)는 같이 보여 줌
 const mcEv=()=>{const m=mcAll();for(const k of cfg.mcs||[])m[k]??=[];return m};
 function autoDong(){auto={};for(const[k,L]of Object.entries(mcAll())){const n={};for(const o of L){const d=/^([A-Z](?:\/S)?동)/.exec(o.wh)?.[1];if(d)n[d]=(n[d]||0)+1}auto[k]=FIX[hs(k)]||Object.entries(n).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]?.[0]||'동 미정'}
