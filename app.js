@@ -295,10 +295,11 @@ async function detector(){if(det)return det;const F=['code_128','code_39','qr_co
   return det={soft:1,detect:async b=>out(await Z.readBarcodes(b,{formats:all,tryHarder:true,maxNumberOfSymbols:8})),
     fast:async(im,wide)=>out(await Z.readBarcodes(im,wide?{formats:all,tryHarder:true,maxNumberOfSymbols:8}:{formats:['Code128'],tryHarder:true,tryRotate:false,tryInvert:false,tryDownscale:false,maxNumberOfSymbols:4}))}}
 // 초점이 덜 맞거나 손이 흔들린 바코드: 세로 4줄씩 평균 내고 가로로 또렷하게
-function sharp(im){const W=im.width,H=im.height>>2,s=im.data,o=new Uint8ClampedArray(W*H*4),g=new Float32Array(W),r=Math.max(3,Math.round(W/480));
-  for(let y=0;y<H;y++){for(let x=0;x<W;x++){let v=0;for(let k=0;k<4;k++)v+=s[((y*4+k)*W+x)*4+1];g[x]=v/4}
-    let t=0;for(let x=0;x<r;x++)t+=g[x];for(let x=0;x<W;x++){if(x+r<W)t+=g[x+r];if(x-r-1>=0)t-=g[x-r-1];const n=Math.min(W-1,x+r)-Math.max(0,x-r)+1,k=(y*W+x)*4;o[k]=o[k+1]=o[k+2]=g[x]+3*(g[x]-t/n);o[k+3]=255}}
-  return new ImageData(o,W,H)}
+function sharp(im){const W=im.width,H=im.height>>2,s=new Uint32Array(im.data.buffer),o=new Uint32Array(W*H),g=new Int32Array(W),d=new Uint8ClampedArray(W),r=Math.max(3,Math.round(W/480));
+  for(let y=0;y<H;y++){let p=y*4*W;for(let x=0;x<W;x++,p++)g[x]=(s[p]>>8&255)+(s[p+W]>>8&255)+(s[p+2*W]>>8&255)+(s[p+3*W]>>8&255);
+    let t=0,n=r;for(let x=0;x<r;x++)t+=g[x];for(let x=0;x<W;x++){if(x+r<W){t+=g[x+r];n++}if(x-r-1>=0){t-=g[x-r-1];n--}d[x]=g[x]-.75*t/n}
+    for(let x=0,k=y*W;x<W;x++)o[k++]=d[x]*0x10101|0xff000000}
+  return new ImageData(new Uint8ClampedArray(o.buffer),W,H)}
 async function cam(){
   if(RO())return;$('sc').hidden=false;$('cam').hidden=true;$('s1').hidden=!!want;const it=byId[open];
   seenAt=new Map();nHit=0;tally();say(['','가까이 대고 하나씩 찍으세요','멀리서는 안 찍힙니다. 흐리게 보이면 한 뼘 정도 떼세요.']);tor=false;$('s2').hidden=$('s4').hidden=true;try{ac??=new AudioContext();ac.resume()}catch{}
@@ -319,7 +320,7 @@ async function cam(){
   while(me2===loop){
     try{if(v.videoWidth){const W=v.videoWidth,H=v.videoHeight,w=Math.min(W,2160),up=H>W,h0=Math.round(H*(up?.36:.5)),h=Math.round(Math.min(h0*w/W,640));if(c.width!==w||c.height!==h){c.width=w;c.height=h}x.drawImage(v,0,Math.round(H*(up?.26:.2)),W,h0,0,0,w,h);
       // 번갈아 읽음: 그대로 / 또렷하게. 가끔 다른 종류의 바코드도 확인
-      let r;if(D.soft){nf++;const im=x.getImageData(0,0,w,h);r=await D.fast(nf%2?im:sharp(im),nf%16===0);if(nf%16===0)r=r.length?r:await D.fast(im,1)}else r=await D.detect(c);if(me2!==loop)break;for(const b of r)got(b.rawValue)}}catch(e){}
+      let r;if(D.soft){nf++;const im=x.getImageData(0,0,w,h);r=await D.fast(nf%2?im:sharp(im),nf%16===9)}else r=await D.detect(c);if(me2!==loop)break;for(const b of r)got(b.rawValue)}}catch(e){}
     await new Promise(r=>setTimeout(r,D.soft?12:60))}
 }
 let wl,seenAt=new Map(),nHit=0; // 한 화면에 바코드가 여러 개 보여도 하나씩 다 저장. 계속 보이는 것은 한 번만
