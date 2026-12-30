@@ -131,7 +131,9 @@ const byMc=a=>{const m={};a.forEach(o=>(m[o.mc]??=[]).push(o));return Object.ent
 // 투입중은 동 → 설비 → LOT 순서로 봄. 동은 관리자가 정한 것이 먼저, 없으면 그 설비 LOT이 가장 많이 있는 전산 창고의 동
 const DG=['A동','B동','C동','D동','E동','A/S동'];let auto={},mo=new Set();
 const mcAll=()=>{const m={};for(const i of items)for(const o of i.run)(m[o.mc]??=[]).push(o);return m};
-function autoDong(){auto={};for(const[k,L]of Object.entries(mcAll())){const n={};for(const o of L){const d=/^([A-Z](?:\/S)?동)/.exec(o.wh)?.[1];if(d)n[d]=(n[d]||0)+1}auto[k]=Object.entries(n).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]?.[0]||'동 미정'}}
+// 전산 창고와 실제 동이 다른 설비 (이름 대신 숫자로 적음)
+const FIX={377295986:'E동'},hs=t=>[...t].reduce((h,c)=>Math.imul(h^c.charCodeAt(),16777619)>>>0,2166136261);
+function autoDong(){auto={};for(const[k,L]of Object.entries(mcAll())){const n={};for(const o of L){const d=/^([A-Z](?:\/S)?동)/.exec(o.wh)?.[1];if(d)n[d]=(n[d]||0)+1}auto[k]=FIX[hs(k)]||Object.entries(n).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]?.[0]||'동 미정'}}
 const dong=k=>(cfg.dong||[]).find(x=>x[0]===k)?.[1]||auto[k]||'동 미정';
 const left=L=>L.filter(o=>!rok(o)).length,leftT=L=>(n=>n?`${L.length}개 중 ${n}개 남음`:'확인 완료')(left(L)),byN=(a,b)=>a.localeCompare(b,'ko');
 function runs(){
