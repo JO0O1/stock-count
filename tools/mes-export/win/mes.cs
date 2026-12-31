@@ -398,7 +398,7 @@ public static class Mes {
     } catch (Stop e) { Console.WriteLine("\n멈췄습니다. " + e.Message + (what == "run" ? "\n" + Manual : "")); return 1; }
     catch (Exception e) { Console.WriteLine("\n멈췄습니다. 알 수 없는 오류 (" + e.GetType().Name + ")"); return 1; }
   }
-  public static int Main(string what, string a, string b, string ok) {
+  public static int Start(string what, string a, string b, string ok) {
     int r = 1; var t = new Thread(() => { r = Go(what, a, b, ok); }); t.SetApartmentState(ApartmentState.MTA); t.Start(); t.Join(); return r;
   }
 }

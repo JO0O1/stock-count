@@ -7,4 +7,4 @@ param([Parameter(Mandatory = $true)][ValidateSet('check', 'compare', 'ready', 'r
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -Path (Join-Path $PSScriptRoot 'mes.cs') -ReferencedAssemblies Accessibility, System.Core, System.Xml, System.Xml.Linq, System.Web.Extensions, System.IO.Compression
-exit [Mes]::Main($What, $A, $B, $Ok)
+exit [Mes]::Start($What, $A, $B, $Ok)
