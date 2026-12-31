@@ -241,6 +241,15 @@ class Screen(Base):
         self.stops('asks', '예상하지 못한 창', [1, 1, 0])
         self.assertTrue(list(self.dir.glob('사용금지_*')) or list(self.dir.glob('검사전_*')))
 
+    def test_progress_window_while_saving(self):
+        self.good('progress', progress='모의 내보내기')
+
+    def test_other_window_while_saving(self):
+        self.stops('progressother', '예상하지 못한 창', [1, 1, 0], progress='모의 내보내기')
+
+    def test_progress_window_never_closes(self):
+        self.stops('progressstuck', '제시간', [1, 1, 0], progress='모의 내보내기')
+
     def test_requery(self):
         self.stops('requery', '바뀌었습니다', [1, 1, 0])
 

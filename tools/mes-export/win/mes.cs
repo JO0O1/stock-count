@@ -38,6 +38,7 @@ static class Win {
   [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr h);
   [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
@@ -93,7 +94,8 @@ static class Win {
 
 public class Config {
   public bool allowed_by_company, human_query;  // human_query: 조회는 사람이 하고 도구는 지켜본 뒤 엑셀만 누름
-  public string folder, process, title, screen, query, export, grid, save_title = "다른 이름으로 저장|Save As", check_column, check_on;  // 전체 선택 칸 이름과, 켜졌을 때 읽히는 글자
+  public string folder, process, title, screen, query, export, grid, save_title = "다른 이름으로 저장|Save As", progress, check_column, check_on;  // progress: 엑셀을 쓰는 동안 저절로 떴다 사라지는 진행 창의 제목
+   // 전체 선택 칸 이름과, 켜졌을 때 읽히는 글자
   public Dictionary<string, string> choice;   // 선택 칸 번호 -> 선택돼 있어야 할 항목 이름 (LOT별)
   public List<string> empty, uncheck;         // 비어 있어야 할 입력 칸, 꺼져 있어야 할 체크 칸
   public double t_query = 120, t_wait = 360, t_dialog = 15, t_save = 120, settle = 3;
@@ -144,7 +146,12 @@ class Screen {
     if (front == IntPtr.Zero || Win.Title(front) != c.screen || !Win.IsChild(front, at[c.grid])) throw new Stop("현재고 조회 화면이 맨 앞에 있지 않습니다.");
   }
 
-  public List<IntPtr> Others() { return Win.Tops(pid).Where(h => h != top && !Win.Helper(h)).ToList(); }
+  // 저장을 누른 뒤에만, 제목이 똑같고 MES 본창에 딸린 진행 창을 기다려 줌. 그 밖의 창은 모두 멈춤
+  bool saving;
+  bool IsProgress(IntPtr h) { return saving && !string.IsNullOrEmpty(c.progress) && Win.Title(h) == c.progress && Win.GetWindow(h, 4) == top && Win.Class(h).StartsWith("WindowsForms10"); }
+  public bool Writing() { return Win.Tops(pid).Any(IsProgress); }
+  public void Saved() { saving = false; }
+  public List<IntPtr> Others() { return Win.Tops(pid).Where(h => h != top && !Win.Helper(h) && !IsProgress(h)).ToList(); }
   public void Calm() { if (Others().Count > 0) throw new Stop("예상하지 못한 창이 있습니다. MES에서 직접 확인하세요."); }
 
   public void Conditions(bool chosen = true) {
@@ -239,6 +246,7 @@ class Screen {
     }
     Thread.Sleep(500);  // 창이 처음 파일 이름을 채운 뒤에 넣기
     if (!Win.SetText(edit[0], path) || Win.GetText(edit[0]) != path) throw new Stop("저장할 파일 이름이 제대로 들어가지 않았습니다.");
+    saving = true;
     Win.PostMessage(ok[0], 0x00F5, IntPtr.Zero, IntPtr.Zero);
     t.Restart();
     while (Win.IsWindow(d) && Win.IsWindowVisible(d)) {
@@ -392,12 +400,12 @@ public static class Mes {
       step("저장 완료 기다리기"); t.Restart(); long size = -1; since = 0;
       while (true) {
         s.Calm(); s.Done(); var f = new FileInfo(pending); long n = f.Exists ? f.Length : -1; var now = t.Elapsed.TotalSeconds;
-        if (n != size || n <= 0) { size = n; since = now; }
+        if (n != size || n <= 0 || s.Writing()) { size = n; since = now; }
         else if (now - since >= 2 && s.Done() && Free(pending)) break;
         if (now > c.t_save) throw new Stop("엑셀 저장이 제시간에 끝나지 않았습니다.");
         Thread.Sleep(250);
       }
-      log["file_saved"] = Now();
+      log["file_saved"] = Now(); s.Saved();
       s.Calm(); s.Conditions();
       if (s.Rows() != last) throw new Stop("저장하는 동안 MES 화면이 바뀌었습니다.");
       step("엑셀 검사"); var r = Book.Verify(pending, last);
