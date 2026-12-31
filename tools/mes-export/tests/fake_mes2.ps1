@@ -8,13 +8,18 @@ class Btn : Control {
   protected override AccessibleObject CreateAccessibilityInstance() { return new A(this); }
   class A : ControlAccessibleObject { Btn b; public A(Btn b) : base(b) { this.b = b; } public override AccessibleRole Role { get { return AccessibleRole.PushButton; } } public override string DefaultAction { get { return "Press"; } } public override void DoDefaultAction() { b.Hit(); } }
 }
+class Row : AccessibleObject { AccessibleObject up; Grid g; bool head; public Row(AccessibleObject up, Grid g, bool head) { this.up = up; this.g = g; this.head = head; }
+  public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return AccessibleRole.Row; } } public override int GetChildCount() { return 3; }
+  public override AccessibleObject GetChild(int i) { return new Cell(this, head ? AccessibleRole.ColumnHeader : AccessibleRole.Cell, head ? new[] { "창고명", "선택", "LOT-NO" }[i] : "", i == 1 ? (g.Picked ? "Y" : "N") : "비밀값 50000"); } }
+class Cell : AccessibleObject { AccessibleObject up; AccessibleRole r; string n, v; public Cell(AccessibleObject up, AccessibleRole r, string n, string v) { this.up = up; this.r = r; this.n = n; this.v = v; }
+  public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return r; } } public override string Name { get { return n; } } public override string Value { get { return v; } set { } } }
 class Item : AccessibleObject { AccessibleObject up; AccessibleRole r; string n; Func<bool> on; public Item(AccessibleObject up, AccessibleRole r, string n, Func<bool> on) { this.up = up; this.r = r; this.n = n; this.on = on; }
   public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return r; } } public override string Name { get { return n; } } public override AccessibleStates State { get { return on != null && on() ? AccessibleStates.Checked : AccessibleStates.None; } } }
 class Grid : Control {
-  public int Rows;
+  public int Rows; public bool Picked;
   protected override AccessibleObject CreateAccessibilityInstance() { return new A(this); }
-  class A : ControlAccessibleObject { Grid g; Data d; public A(Grid g) : base(g) { this.g = g; d = new Data(this, g); } public override AccessibleRole Role { get { return AccessibleRole.Table; } } public override int GetChildCount() { return 2; } public override AccessibleObject GetChild(int i) { return i == 0 ? new Item(this, AccessibleRole.Row, "", null) : (AccessibleObject)d; } }
-  class Data : AccessibleObject { A up; Grid g; public Data(A up, Grid g) { this.up = up; this.g = g; } public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return AccessibleRole.Client; } } public override int GetChildCount() { return g.Rows; } public override AccessibleObject GetChild(int i) { return new Item(this, AccessibleRole.Row, "", null); } }
+  class A : ControlAccessibleObject { Grid g; Data d; public A(Grid g) : base(g) { this.g = g; d = new Data(this, g); } public override AccessibleRole Role { get { return AccessibleRole.Table; } } public override int GetChildCount() { return 2; } public override AccessibleObject GetChild(int i) { return i == 0 ? new Row(this, g, true) : (AccessibleObject)d; } }
+  class Data : AccessibleObject { A up; Grid g; public Data(A up, Grid g) { this.up = up; this.g = g; } public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return AccessibleRole.Client; } } public override int GetChildCount() { return g.Rows; } public override AccessibleObject GetChild(int i) { return new Row(this, g, false); } }
 }
 class Choice : Control {
   public int Pick = 1;

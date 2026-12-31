@@ -93,7 +93,7 @@ static class Win {
 
 public class Config {
   public bool allowed_by_company, human_query;  // human_query: 조회는 사람이 하고 도구는 지켜본 뒤 엑셀만 누름
-  public string folder, process, title, screen, query, export, grid, save_title = "다른 이름으로 저장|Save As";
+  public string folder, process, title, screen, query, export, grid, save_title = "다른 이름으로 저장|Save As", check_column;
   public Dictionary<string, string> choice;   // 선택 칸 번호 -> 선택돼 있어야 할 항목 이름 (LOT별)
   public List<string> empty, uncheck;         // 비어 있어야 할 입력 칸, 꺼져 있어야 할 체크 칸
   public double t_query = 120, t_wait = 360, t_dialog = 15, t_save = 120, settle = 3;
@@ -173,6 +173,27 @@ class Screen {
     return ((IAccessible)data[0]).accChildCount;
   }
 
+  // 전체 선택 칸(예: 선택)의 상태를 줄 몇 개에서 읽음. 다른 칸의 값은 읽지 않음
+  public List<string> Marks(string column, int samples) {
+    if (!Win.Alive(top)) return null;
+    var g = Win.Acc(at[c.grid]); var parts = Win.AccKids(g).OfType<IAccessible>().ToList();
+    IAccessible data = parts.Single(p => Win.Role(p, 0) == 10); int col = -1;
+    foreach (var p in parts.Where(p => Win.Role(p, 0) == 28)) {
+      var heads = Win.AccKids(p); var i = heads.FindIndex(h => Win.Role(p, h) == 25 && Win.Name(p, h) == column);
+      if (i >= 0) { if (col >= 0) throw new Stop("선택 칸이 두 개 이상입니다."); col = i; }
+    }
+    if (col < 0) throw new Stop("표에서 선택 칸을 찾지 못했습니다.");
+    int n = data.accChildCount; var o = new List<string>();
+    foreach (var i in Enumerable.Range(0, Math.Min(samples, n)).Select(k => samples < 2 ? 0 : (int)((long)k * (n - 1) / (Math.Min(samples, n) - 1 < 1 ? 1 : Math.Min(samples, n) - 1)))) {
+      var row = data.get_accChild(i + 1) as IAccessible; if (row == null) throw new Stop("표의 줄을 읽을 수 없습니다.");
+      var cells = Win.AccKids(row); if (cells.Count <= col) throw new Stop("표의 줄을 읽을 수 없습니다.");
+      var cell = cells[col]; var k2 = cell as IAccessible; string v = "";
+      try { v = ((k2 != null ? k2.get_accValue(0) : row.get_accValue(cell)) ?? "").Trim(); } catch (Exception) { v = "?"; }
+      o.Add((v.Length <= 9 && Regex.IsMatch(v, "^[A-Za-z01?가-힣 ]*$") ? v : "(" + v.Length + "자)") + "/" + (Win.State(row, cell) & 0x30));
+    }
+    return o;
+  }
+
   void Press(string id) {
     Pressing();
     var h = at[id];
@@ -184,6 +205,7 @@ class Screen {
   }
   void Pressing() { if (press != null && press.IsAlive) throw new Stop("앞에서 누른 단추가 아직 처리 중입니다."); }
   public bool Done() { if (failed != null) throw new Stop("단추를 누를 수 없었습니다. MES에서 직접 확인하세요."); return press == null || !press.IsAlive; }
+  public bool Same() { return at != null && at.ContainsKey(c.grid) && at.Count > 0 && Win.IsWindow(at[c.grid]); }
   public void Query() { Press(c.query); }
 
   public void Export(string path) {
@@ -388,7 +410,7 @@ public static class Mes {
   }
   // 사람이 조회하는 화면: 빈 표(0줄)를 먼저 본 같은 화면에서 줄이 생겨야만 이번 조회로 인정. 처음부터 있던 줄은 쓰지 않음
   static Screen Watch(Config c, Action<string> step, Dictionary<string, object> log, out int rows) {
-    var t = Stopwatch.StartNew(); Screen s = null; bool zero = false; int last = 0; double since = 0; string said = "", why = "";
+    var t = Stopwatch.StartNew(); Screen s = null; bool zero = false; int last = 0; double since = 0; string said = "", why = "", noted = "";
     Action<string> say = m => { if (m != said) { said = m; step(m); } };
     while (t.Elapsed.TotalSeconds < c.t_wait) {
       try {
@@ -401,7 +423,13 @@ public static class Mes {
           if (n != last) { last = n.Value; since = now; say("조회 완료 기다리기"); }
           else if (now - since >= c.settle) { log["query_by"] = "사람"; rows = last; return s; }
         }
-      } catch (Exception e) { why = e is Stop ? e.Message : ""; s = null; }  // 화면을 여닫는 동안에는 칸이 없을 수 있어 처음부터 다시 봄. 이때는 아무것도 누르지 않음
+      } catch (Exception e) {
+        // 화면을 여닫거나 사람이 누르는 동안에는 잠깐 못 읽을 수 있음. 이때는 아무것도 누르지 않음
+        // 빈 표를 본 바로 그 표가 남아 있으면 이어서 보고, 표가 바뀌었으면 처음부터 다시 봄
+        why = e is Stop ? e.Message : "화면을 잠깐 읽지 못했습니다."; last = 0; since = t.Elapsed.TotalSeconds;
+        if (why != noted) { noted = why; Console.WriteLine("   (기다림: " + why + ")"); }
+        if (s == null || !s.Same()) s = null;
+      }
       Thread.Sleep(300);
     }
     throw new Stop("빈 화면에서 조회되는 것을 보지 못했습니다. " + why);
@@ -416,6 +444,15 @@ public static class Mes {
       if (what == "ready") {  // 누르지 않고 시작할 수 있는 상태인지만 봄
         var s = new Screen(c); s.Attach(); s.Conditions(); var n = s.Rows();
         Console.WriteLine(n == 0 ? "시작할 수 있습니다. 창, 단추, 조건이 모두 맞고 표가 0줄입니다." : "창, 단추, 조건은 맞습니다. 표에 " + n + "줄이 있으니 화면을 닫고 새로 여세요."); return n == 0 ? 0 : 1;
+      }
+      if (what == "marks") {  // 누르지 않고 선택 칸이 바뀌는 것만 지켜봄
+        var s = new Screen(c); s.Attach(); var t = Stopwatch.StartNew(); string last = "";
+        while (t.Elapsed.TotalSeconds < c.t_wait) {
+          string now; try { var one = Stopwatch.StartNew(); var m = s.Marks(c.check_column ?? "선택", 9); now = m == null ? last : m.Count + "줄 표본: " + string.Join(" ", m.GroupBy(x => x).Select(x => "[" + x.Key + "]x" + x.Count())); if (now != last) Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + now + " (" + one.ElapsedMilliseconds + "ms)"); }
+          catch (Exception e) { now = e is Stop ? e.Message : e.GetType().Name; if (now != last) Console.WriteLine(DateTime.Now.ToString("HH:mm:ss") + " " + now); if (!s.Same()) return 1; }
+          last = now; Thread.Sleep(1000);
+        }
+        return 0;
       }
       if (!c.allowed_by_company) throw new Stop("회사 허용을 확인한 뒤 설정의 allowed_by_company를 true로 바꾸세요.");
       if (ok != "시작") { Console.WriteLine("시작하지 않았습니다. 사람이 확인한 뒤 -Ok 시작 을 붙여 실행하세요."); return 1; }

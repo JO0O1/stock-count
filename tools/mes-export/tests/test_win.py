@@ -158,6 +158,13 @@ class Screen(Base):
     def test_screen_hangs_while_querying(self):
         self.good('hang')
 
+    def test_marks_reads_only_the_check_column(self):
+        self.open('prefilled')
+        out = self.go('marks', t_wait=3)[1]
+        self.assertIn('9줄 표본: [N/0]x9', out)
+        self.assertNotIn('비밀값', out)
+        self.assertEqual(self.pressed(), [0, 0, 0])
+
     HUMAN = {'human_query': True, 't_wait': 30}
 
     def test_human_picks_and_tool_saves(self):
