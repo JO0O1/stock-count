@@ -27,7 +27,7 @@ class Choice : Control {
   class A : ControlAccessibleObject { Choice c; public A(Choice c) : base(c) { this.c = c; } public override AccessibleRole Role { get { return AccessibleRole.List; } } public override int GetChildCount() { return 2; } public override AccessibleObject GetChild(int i) { return new Item(this, AccessibleRole.RadioButton, i == 0 ? "품목별" : "LOT별", delegate { return c.Pick == i; }); } }
 }
 public class FakeMes : Form {
-  string mode, source; Timer timer = new Timer(); Grid grid = new Grid();
+  bool began; string mode, source; Timer timer = new Timer(); Grid grid = new Grid();
   T Put<T>(Control to, T c, string id, string text, int x, int y, int w) where T : Control { c.Name = id; c.Text = text; c.SetBounds(x, y, w, 24); to.Controls.Add(c); return c; }
   void Say(string s, string title) { MessageBox.Show(this, s, title); }
   public FakeMes(string m, string s) {
@@ -45,7 +45,7 @@ public class FakeMes : Form {
     f.Show(); };
     open();
     if (mode == "othertab") { var o = new Form(); o.Text = "다른 화면"; o.MdiParent = this; o.StartPosition = FormStartPosition.Manual; o.SetBounds(0, 0, 860, 380); o.Show(); }
-    if (mode.StartsWith("human") && mode != "humanstale") { timer.Interval = 7000; timer.Start(); }
+    if (mode.StartsWith("human") && mode != "humanstale") { timer.Interval = 300; timer.Start(); }
     find.Click += delegate {
       File.AppendAllText(source + ".find", "1");
       if (mode == "ignored") return;
@@ -56,6 +56,8 @@ public class FakeMes : Form {
       if (mode == "changed") pick.Pick = 0;
     };
     timer.Tick += delegate { step++;
+      // 사람은 도구가 시작된 것(잠금 파일)을 본 다음에 움직임
+      if (mode.StartsWith("human") && !began) { step = 0; if (File.Exists(Path.Combine(Path.GetDirectoryName(source), "out", "실행중.lock"))) { began = true; timer.Interval = 5000; } return; }
       if (mode == "humanreopen" && step == 1) { ActiveMdiChild.Close(); open(); return; }
       if (mode.StartsWith("human") && grid.Rows == 30 && step > 1 || mode == "humanpartly" && grid.Rows == 90) { timer.Stop(); grid.Picked = true; if (mode == "humanpartly") grid.Skip = 2; return; }
       if (mode.StartsWith("human")) { if (mode != "humanpick" && mode != "humanpartly") timer.Stop(); if (mode != "humanitem") pick.Pick = 1; grid.Rows = mode == "humanpartly" ? 90 : 30; return; }
