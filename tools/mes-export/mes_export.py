@@ -71,6 +71,9 @@ def main(argv, ask=input):
     except (Stop, BadFile) as e:
         print(f'\n멈췄습니다. {e}\n{MANUAL}')
         return 1
+    except KeyboardInterrupt:
+        print(f'\n사람이 멈췄습니다. MES에 열린 창이 있는지 확인하세요.\n{MANUAL}')
+        return 1
 
 
 if __name__ == '__main__':

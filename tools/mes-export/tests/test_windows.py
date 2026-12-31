@@ -1,5 +1,6 @@
 """윈도우에서만 도는 시험. 가짜 창(fake_mes.ps1)을 띄워 실제 컨트롤 인식과 저장 창을 확인"""
 import contextlib
+import faulthandler
 import io
 import json
 import subprocess
@@ -24,6 +25,10 @@ FAST = {'start': 4, 'query': 8, 'settle': 1, 'save': 12, 'file_settle': 1}
 
 @unittest.skipUnless(sys.platform == 'win32', '윈도우에서만')
 class Windows(unittest.TestCase):
+    def setUp(self):
+        faulthandler.dump_traceback_later(60)  # 멈춰 있으면 어디인지 남김
+        self.addCleanup(faulthandler.cancel_dump_traceback_later)
+
     def open(self, mode, data=None):
         from pywinauto import Desktop
         t = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

@@ -6,10 +6,21 @@ on:
     paths: ['tools/mes-export/**', '.github/workflows/mes-export-test.yml']
 permissions:
   contents: read
+concurrency:
+  group: mes-export
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        tests:
+          - test_good test_item_mode test_slow
+          - test_good_without_alert test_filtered test_wrong_dialog
+          - test_look_hides_values test_renamed_button test_alert test_login
+          - test_bad_file test_two_windows test_query_ignored
     defaults:
       run:
         working-directory: tools/mes-export
@@ -24,4 +35,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m unittest tests.test_flow
-      - run: python -m unittest -v tests.test_windows
+      - name: windows
+        shell: bash
+        run: |
+          a=(); for t in ${{ matrix.tests }}; do a+=(tests.test_windows.Windows.$t); done
+          timeout 200 python -X faulthandler -m unittest -v "${a[@]}"
