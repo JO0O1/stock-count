@@ -39,4 +39,4 @@ jobs:
         shell: bash
         run: |
           a=(); for t in ${{ matrix.tests }}; do a+=(tests.test_windows.Windows.$t); done
-          timeout 200 python -X faulthandler -m unittest -v "${a[@]}"
+          timeout 150 python -m unittest -v "${a[@]}"

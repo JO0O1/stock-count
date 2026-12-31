@@ -6,6 +6,7 @@
 - 조회 조건은 읽기만 하고 바꾸지 않음. 로그인하지 않음
 """
 import re
+import threading
 import time
 
 from flow import Stop
@@ -122,12 +123,21 @@ class WindowsScreen:
     # ---------- 누르기
     @staticmethod
     def _press(e):
+        """단추를 한 번 누름. 창을 여는 단추는 그 창이 닫힐 때까지 돌아오지 않으므로 따로 실행하고 기다리지 않음"""
         if not e.is_enabled():
             raise Stop('눌러야 할 단추가 꺼져 있습니다.')
-        try:
-            e.invoke()
-        except Exception as x:
-            raise Stop('단추를 안전하게 누를 수 없는 화면입니다. 수동으로 하세요.') from x
+        failed = []
+
+        def go():
+            try:
+                e.iface_invoke.Invoke()
+            except Exception as x:
+                failed.append(x)
+        t = threading.Thread(target=go, daemon=True)
+        t.start()
+        t.join(1)
+        if failed:
+            raise Stop('단추를 안전하게 누를 수 없는 화면입니다. 수동으로 하세요.') from failed[0]
 
     def query(self):
         self._press(self._one(self.c['query']))
