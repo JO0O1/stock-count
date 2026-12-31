@@ -1,6 +1,7 @@
 """MES 현재고 조회와 엑셀 저장 도구 (1차, 시험용).
 
   python mes_export.py check  <엑셀>      엑셀만 검사 (MES를 건드리지 않음)
+  python mes_export.py compare <자동 엑셀> <수동 엑셀>   LOT별로 같은지 비교. 다른 개수만 보여 줌
   python mes_export.py look   <설정>      현재 창의 구성만 봄 (아무것도 누르지 않음)
   python mes_export.py run    <설정>      조회하고 저장. 실행할 때마다 사람이 확인해야 함
 """
@@ -9,7 +10,7 @@ import sys
 from pathlib import Path
 
 from flow import Stop, run
-from verify import BadFile, verify
+from verify import BadFile, compare, verify
 
 MANUAL = '수동으로 하려면 MES에서 LOT별, 전체 조건으로 조회한 뒤 엑셀로 저장해 관리자 화면에 올리세요.'
 
@@ -47,6 +48,10 @@ def look(config):
 
 def main(argv, ask=input):
     try:
+        if len(argv) == 3 and argv[0] == 'compare':
+            diff = compare(Path(argv[1]), Path(argv[2]))
+            print('두 파일이 LOT별로 모두 같습니다.' if not diff else '다릅니다. ' + ', '.join(f'{k} {v}개' for k, v in diff.items()))
+            return 1 if diff else 0
         if len(argv) != 2 or argv[0] not in ('check', 'look', 'run'):
             print(__doc__)
             return 2

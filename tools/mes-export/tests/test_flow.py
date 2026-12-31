@@ -11,7 +11,7 @@ import mes_export  # noqa: E402
 from fake import HEAD, NOW, FakeClock, FakeScreen, rows, write  # noqa: E402
 from flow import Stop, check_folder, move_new, run  # noqa: E402
 from schedule import due  # noqa: E402
-from verify import BadFile, verify  # noqa: E402
+from verify import BadFile, compare, verify  # noqa: E402
 from windows_screen import check_config  # noqa: E402
 
 EXAMPLE = json.loads((Path(__file__).parent.parent / 'config.example.json').read_text(encoding='utf-8'))
@@ -207,6 +207,25 @@ class Files(Base):
 
     def test_bad_lot_format(self):
         self.bad('형식', data=self.one('LOT-NO', '123'))
+
+    def test_compare(self):
+        a = write(self.dir / 'a.xlsx')
+        self.assertEqual(compare(a, write(self.dir / 'b.xlsx', rows()[::-1])), {})  # 순서만 다른 것은 같음
+        self.assertEqual(compare(a, write(self.dir / 'b.xlsx', rows(29))), {'자동 파일에만 있는 LOT': 1})
+        self.assertEqual(compare(write(self.dir / 'c.xlsx', rows(28)), a), {'수동 파일에만 있는 LOT': 2})
+        for col, v in (('PART-NO', 'X'), ('품명', 'X'), ('수량', 7), ('공정명', 'X'), ('창고명', 'X'), ('스캔설비명', 'X')):
+            with self.subTest(col):
+                self.assertEqual(compare(a, write(self.dir / 'b.xlsx', self.one(col, v))), {col + ' 다름': 1})
+        with self.assertRaises(BadFile):
+            compare(a, write(self.dir / 'b.xlsx', rows() + [rows()[0]]))
+
+    def test_compare_command_hides_stock(self):
+        a, b = write(self.dir / 'a.xlsx'), write(self.dir / 'b.xlsx', self.one('수량', 7))
+        with mock.patch('builtins.print') as out:
+            self.assertEqual(mes_export.main(['compare', str(a), str(a)]), 0)
+            self.assertEqual(mes_export.main(['compare', str(a), str(b)]), 1)
+        self.assertIn('수량 다름 1개', str(out.call_args_list))
+        self.assertNotIn('GCT', str(out.call_args_list))
 
     def test_blank_line_in_the_middle(self):
         d = rows()

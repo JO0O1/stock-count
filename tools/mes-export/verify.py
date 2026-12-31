@@ -41,6 +41,41 @@ def verify(path, expect_rows=None, warehouses=None):
         wb.close()
 
 
+def compare(a, b):
+    """자동 저장(a)과 수동 저장(b)을 LOT별로 비교. 다른 개수만 돌려주고 품번, LOT은 넣지 않음. 빈 dict면 모두 같음"""
+    x, y = _by_lot(a), _by_lot(b)
+    out = Counter()
+    for lot in x.keys() | y.keys():
+        if lot not in y:
+            out['자동 파일에만 있는 LOT'] += 1
+        elif lot not in x:
+            out['수동 파일에만 있는 LOT'] += 1
+        else:
+            for name in x[lot]:
+                if x[lot][name] != y[lot][name]:
+                    out[name + ' 다름'] += 1
+    return dict(out)
+
+
+def _by_lot(path):
+    """verify를 통과한 파일만 씀. 같은 LOT이 두 번 나오면 비교가 틀어지기 때문"""
+    verify(path)
+    wb = load_workbook(path, data_only=False)
+    try:
+        rows = [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)]
+    finally:
+        wb.close()
+    head = next(i for i, r in enumerate(rows) if any(_text(c) == 'LOT-NO' for c in r))
+    names = [_text(c) for c in rows[head]]
+    ix = {n: names.index(n) for n in REQUIRED + [n for n in ('입고일',) if n in names]}
+    out = {}
+    for r in rows[head + 1:]:
+        lot = _text(r[ix['LOT-NO']]).upper()
+        if lot:
+            out[lot] = {n: float(r[i]) if n == '수량' else _text(r[i]) for n, i in ix.items() if n != 'LOT-NO'}
+    return out
+
+
 def _check(wb, expect_rows, warehouses):
     rows = [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)]
     head = next((i for i, r in enumerate(rows) if any(_text(c) == 'LOT-NO' for c in r)), None)
