@@ -65,7 +65,8 @@ static class Win {
   // 응답하지 않으면 false. 창이 바쁜 동안 다른 읽기가 막히지 않게 먼저 물어봄
   public static bool Alive(IntPtr h) { IntPtr r; return SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 500, out r) != IntPtr.Zero; }
   public static IntPtr Ask(IntPtr h, uint m) { IntPtr r; return SendMessageTimeout(h, m, IntPtr.Zero, IntPtr.Zero, 2, 3000, out r) == IntPtr.Zero ? IntPtr.Zero : r; }
-  public static bool SetText(IntPtr h, string s) { IntPtr r; return SendMessageTimeout(h, 0x000C, IntPtr.Zero, s, 2, 3000, out r) != IntPtr.Zero; }
+  // 전체 선택 뒤 바꿔 넣기. 글자만 바꾸면(WM_SETTEXT) 저장 창이 바뀐 것을 모르고 처음 이름으로 저장함
+  public static bool SetText(IntPtr h, string s) { IntPtr r; return SendMessageTimeout(h, 0x00B1, IntPtr.Zero, (IntPtr)(-1), 2, 3000, out r) != IntPtr.Zero && SendMessageTimeout(h, 0x00C2, (IntPtr)1, s, 2, 3000, out r) != IntPtr.Zero; }
   public static string GetText(IntPtr h) { IntPtr r; var s = new StringBuilder(1024); SendMessageTimeout(h, 0x000D, (IntPtr)1024, s, 2, 3000, out r); return s.ToString(); }
 
   static IUia uia;
