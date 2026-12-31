@@ -49,6 +49,7 @@ jobs:
         tests:
           - Files.test_good_and_total Files.test_bad_rows Files.test_bad_quantity Files.test_tail_and_columns Files.test_broken Files.test_compare
           - Screen.test_good Screen.test_rows_arrive_slowly Screen.test_screen_hangs_while_querying
+          - Screen.test_human_picks_and_tool_saves Screen.test_human_reopens_old_screen Screen.test_human_old_rows_are_not_used Screen.test_human_item_mode
           - Screen.test_ready_presses_nothing Screen.test_wrong_program_and_dangerous_config Screen.test_prefilled
           - Screen.test_item_mode Screen.test_filtered Screen.test_dated Screen.test_other_tab
           - Screen.test_renamed Screen.test_disabled Screen.test_ignored Screen.test_alert Screen.test_changed

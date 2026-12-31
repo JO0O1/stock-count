@@ -92,11 +92,11 @@ static class Win {
 }
 
 public class Config {
-  public bool allowed_by_company;
+  public bool allowed_by_company, human_query;  // human_query: 조회는 사람이 하고 도구는 지켜본 뒤 엑셀만 누름
   public string folder, process, title, screen, query, export, grid, save_title = "다른 이름으로 저장|Save As";
   public Dictionary<string, string> choice;   // 선택 칸 번호 -> 선택돼 있어야 할 항목 이름 (LOT별)
   public List<string> empty, uncheck;         // 비어 있어야 할 입력 칸, 꺼져 있어야 할 체크 칸
-  public double t_query = 120, t_dialog = 15, t_save = 120, settle = 3;
+  public double t_query = 120, t_wait = 360, t_dialog = 15, t_save = 120, settle = 3;
 
   static readonly Regex Bad = new Regex("save|add|del|upload|update|insert|new|저장|삭제|등록|추가", RegexOptions.IgnoreCase);
   public static Config Load(string path) {
@@ -146,9 +146,9 @@ class Screen {
   public List<IntPtr> Others() { return Win.Tops(pid).Where(h => h != top && !Win.Helper(h)).ToList(); }
   public void Calm() { if (Others().Count > 0) throw new Stop("예상하지 못한 창이 있습니다. MES에서 직접 확인하세요."); }
 
-  public void Conditions() {
+  public void Conditions(bool chosen = true) {
     Active();
-    foreach (var k in c.choice) {
+    if (chosen) foreach (var k in c.choice) {
       var a = Win.Acc(at[k.Key]);
       var on = Win.AccKids(a).Where(x => Win.Role(a, x) == 45 && (Win.State(a, x) & 16) != 0).Select(x => Win.Name(a, x)).ToList();
       if (on.Count != 1 || on[0] != k.Value) throw new Stop("조회 조건이 다릅니다: " + k.Value + " 선택. MES에서 직접 고친 뒤 다시 하세요.");
@@ -337,17 +337,21 @@ public static class Mes {
     catch (IOException) { throw new Stop("이미 실행 중입니다."); }
     using (hold) try {
       var s = new Screen(c);
+      var t = Stopwatch.StartNew(); int last = 0; double since = 0;
+      if (c.human_query) s = Watch(c, step, log, out last);
+      else {
       step("MES 창 찾기"); s.Attach();
       step("조회 조건 확인"); s.Conditions();
       if (s.Rows() != 0) throw new Stop("재고 표에 이미 줄이 있습니다. 현재고 조회 화면을 닫고 새로 연 뒤 조회하지 말고 다시 하세요.");
       step("조회"); log["query_started"] = Now(); s.Query();
-      var t = Stopwatch.StartNew(); int last = 0; double since = 0;
+      t.Restart();
       while (true) {
         s.Calm(); var done = s.Done(); var n = s.Rows(); var now = t.Elapsed.TotalSeconds;
         if (!done || n == null || n == 0 || n != last) { last = n ?? 0; since = now; }
         else if (now - since >= c.settle) break;
         if (now > c.t_query) throw new Stop(last == 0 ? "조회 결과가 나오지 않았습니다." : "조회가 제시간에 끝나지 않았습니다.");
         Thread.Sleep(250);
+      }
       }
       log["query_finished"] = Now(); log["screen_rows"] = last;
       s.Conditions();
@@ -381,6 +385,26 @@ public static class Mes {
       log["finished"] = Now();
       try { File.AppendAllText(Path.Combine(dir, "실행기록.jsonl"), new JavaScriptSerializer().Serialize(log) + "\n"); } catch (Exception) { Console.WriteLine("실행 기록을 남기지 못했습니다."); }
     }
+  }
+  // 사람이 조회하는 화면: 빈 표(0줄)를 먼저 본 같은 화면에서 줄이 생겨야만 이번 조회로 인정. 처음부터 있던 줄은 쓰지 않음
+  static Screen Watch(Config c, Action<string> step, Dictionary<string, object> log, out int rows) {
+    var t = Stopwatch.StartNew(); Screen s = null; bool zero = false; int last = 0; double since = 0; string said = "", why = "";
+    Action<string> say = m => { if (m != said) { said = m; step(m); } };
+    while (t.Elapsed.TotalSeconds < c.t_wait) {
+      try {
+        if (s == null) { say("빈 현재고 조회 화면 기다리기"); zero = false; last = 0; s = new Screen(c); s.Attach(); }
+        s.Calm(); var n = s.Rows(); var now = t.Elapsed.TotalSeconds;
+        if (n == 0) { s.Conditions(false); zero = true; last = 0; log["query_started"] = Now(); say("빈 화면 확인. LOT별을 고르기를 기다리기"); }  // 마지막으로 0줄이던 시각
+        else if (n != null && !zero) { why = "표에 이미 줄이 있습니다."; s = null; }
+        else if (n != null) {
+          s.Conditions();
+          if (n != last) { last = n.Value; since = now; say("조회 완료 기다리기"); }
+          else if (now - since >= c.settle) { log["query_by"] = "사람"; rows = last; return s; }
+        }
+      } catch (Exception e) { why = e is Stop ? e.Message : ""; s = null; }  // 화면을 여닫는 동안에는 칸이 없을 수 있어 처음부터 다시 봄. 이때는 아무것도 누르지 않음
+      Thread.Sleep(300);
+    }
+    throw new Stop("빈 화면에서 조회되는 것을 보지 못했습니다. " + why);
   }
   static bool Free(string p) { try { using (new FileStream(p, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) return true; } catch (IOException) { return false; } }
 

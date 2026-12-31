@@ -31,14 +31,16 @@ public class FakeMes : Form {
     var find = Put(bar, new Btn(), mode == "renamed" ? "SimOther" : "SimFind", "simpleButton1", 10, 10, 60); var xlsx = Put(bar, new Btn(), "SimXlsx", "simpleButton1", 80, 10, 60);
     var danger = Put(bar, new Btn(), "SimErase", "simpleButton1", 150, 10, 60); xlsx.Enabled = mode != "disabled";
     danger.Click += delegate { File.WriteAllText(source + ".danger", "x"); };
+    int step = 0; Choice pick = null; Action open = delegate {
     var f = new Form(); f.Text = "모의 재고"; f.MdiParent = this; f.StartPosition = FormStartPosition.Manual; f.SetBounds(0, 0, 860, 380);
-    var pick = Put(f, new Choice(), "SimMode", "", 10, 10, 100); if (mode == "itemmode") pick.Pick = 0;
+    pick = Put(f, new Choice(), "SimMode", "", 10, 10, 100); if (mode == "itemmode" || mode.StartsWith("human")) pick.Pick = 0; if (mode == "humanstale") pick.Pick = 1;
     foreach (var id in new[] { "SimPlace", "SimPart", "SimLot" }) { var outer = Put(f, new Panel(), id, "", 120 + 110 * (id.Length - 6), id == "SimPlace" ? 10 : 40, 100); Put(outer, new TextBox(), "", mode == "filtered" && id == "SimPart" ? "50000" : "", 0, 0, 90); }
     var date = Put(f, new CheckBox(), "SimDate", "입고일", 480, 10, 80); date.Checked = mode == "dated";
-    Put(f, grid, "SimGrid", "", 10, 80, 800); grid.Height = 280; if (mode == "prefilled") grid.Rows = 30;
-    f.Show();
+    grid = new Grid(); Put(f, grid, "SimGrid", "", 10, 80, 800); grid.Height = 280; if (mode == "prefilled" || mode == "humanstale" || (mode == "humanreopen" && step == 0)) grid.Rows = 30;
+    f.Show(); };
+    open();
     if (mode == "othertab") { var o = new Form(); o.Text = "다른 화면"; o.MdiParent = this; o.StartPosition = FormStartPosition.Manual; o.SetBounds(0, 0, 860, 380); o.Show(); }
-    int step = 0;
+    if (mode.StartsWith("human") && mode != "humanstale") { timer.Interval = 7000; timer.Start(); }
     find.Click += delegate {
       File.AppendAllText(source + ".find", "1");
       if (mode == "ignored") return;
@@ -48,7 +50,10 @@ public class FakeMes : Form {
       if (mode == "alert") Say("오류", "모의 오류");
       if (mode == "changed") pick.Pick = 0;
     };
-    timer.Tick += delegate { step++; grid.Rows = Math.Min(30, step * 10); if (step >= 3) timer.Stop(); };
+    timer.Tick += delegate { step++;
+      if (mode == "humanreopen" && step == 1) { ActiveMdiChild.Close(); open(); return; }
+      if (mode.StartsWith("human")) { timer.Stop(); if (mode != "humanitem") pick.Pick = 1; grid.Rows = 30; return; }
+      grid.Rows = Math.Min(30, step * 10); if (step >= 3) timer.Stop(); };
     xlsx.Click += delegate {
       File.AppendAllText(source + ".xlsx", "1");
       if (mode == "nodialog") return;

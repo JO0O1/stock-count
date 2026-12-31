@@ -119,11 +119,11 @@ class Screen(Base):
     def log(self):
         return json.loads((self.dir / '실행기록.jsonl').read_text(encoding='utf-8').splitlines()[-1])
 
-    def good(self, mode):
+    def good(self, mode, find=1, **change):
         self.open(mode)
-        code, out = self.go()
+        code, out = self.go(**change)
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.pressed(), [1, 1, 0])
+        self.assertEqual(self.pressed(), [find, 1, 0])
         r = self.log()
         self.assertEqual((r['result'], r['lots'], r['screen_rows']), ('성공', 30, 30))
         self.assertEqual((self.dir / r['file']).read_bytes(), self.src.read_bytes())
@@ -157,6 +157,22 @@ class Screen(Base):
 
     def test_screen_hangs_while_querying(self):
         self.good('hang')
+
+    HUMAN = {'human_query': True, 't_wait': 30}
+
+    def test_human_picks_and_tool_saves(self):
+        r = self.good('human', find=0, **self.HUMAN)
+        self.assertEqual(r['query_by'], '사람')
+        self.assertLessEqual(r['query_started'], r['query_finished'])
+
+    def test_human_reopens_old_screen(self):
+        self.good('humanreopen', find=0, **self.HUMAN)
+
+    def test_human_old_rows_are_not_used(self):
+        self.stops('humanstale', '이미 줄이 있습니다', [0, 0, 0], human_query=True, t_wait=10)
+
+    def test_human_item_mode(self):
+        self.stops('humanitem', '보지 못했습니다', [0, 0, 0], human_query=True, t_wait=18)
 
     def test_ready_presses_nothing(self):
         self.open('good')
