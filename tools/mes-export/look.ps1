@@ -1,11 +1,12 @@
 ﻿# 화면 구성만 읽음. 아무것도 누르거나 바꾸지 않고, 화면 사진도 찍지 않음. 설치할 것 없음 (윈도우 기본 기능만 사용)
 #   powershell -NoProfile -ExecutionPolicy Bypass -File look.ps1 -Process 프로그램이름 [-Title 제목일부]
+# -Detail 번호,번호 를 주면 그 칸만 자세히: 비었는지, 체크됐는지, 표의 줄 수, 안쪽 칸의 역할별 개수. 값 자체는 보여 주지 않음
 # 입력된 값(Edit, 콤보, 목록)과 표 안쪽은 읽지 않음. 글자는 화면 용어나 개발용 이름처럼 보일 때만 보이고 나머지는 길이만 적음
-param([Parameter(Mandatory = $true)][string]$Process, [string]$Title = '')
+param([Parameter(Mandatory = $true)][string]$Process, [string]$Title = '', [string]$Detail = '')
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @"
-using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @"
+using System; using Accessibility; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 [ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IUia { void a(); void b(); void c(); [PreserveSig] int ElementFromHandle(IntPtr h, out IElem e); }
 [ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -27,6 +28,26 @@ public static class Look {
   public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, 256); return s.ToString(); }
   public static string Text(IntPtr h) { var s = new StringBuilder(256); GetWindowText(h, s, 256); return s.ToString(); }
   public static string Box(IntPtr h, IntPtr top) { R a, b; GetWindowRect(h, out a); GetWindowRect(top, out b); return (a.l - b.l) + "," + (a.t - b.t) + " " + (a.r - a.l) + "x" + (a.b - a.t); }
+  [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid g, [MarshalAs(UnmanagedType.Interface)] out object o);
+  [DllImport("oleacc.dll")] static extern int AccessibleChildren(IAccessible a, int start, int n, [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 2)] object[] kids, out int got);
+  // 접근성 트리의 역할과 개수. 이름은 선택 항목(라디오)에만 돌려줌
+  public static void Tree(IntPtr h, List<string> o) { var g = new Guid("618736e0-3c3d-11cf-810c-00aa00389b71"); object x; if (AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref g, out x) == 0 && x is IAccessible) Walk((IAccessible)x, 0, o); }
+  static void Walk(IAccessible a, int depth, List<string> o) {
+    int n = 0; try { n = a.accChildCount; } catch { }
+    o.Add(new string(' ', depth * 2) + "역할 " + Try(() => a.get_accRole(0)) + " 안쪽 " + n + "개");
+    if (n <= 0 || depth >= 3 || o.Count > 60) return;
+    var kids = new object[Math.Min(n, 200)]; int got; if (AccessibleChildren(a, 0, kids.Length, kids, out got) < 0) return;
+    var roles = new SortedDictionary<string, int>(); int deep = 0;
+    for (int i = 0; i < got; i++) {
+      var k = kids[i] as IAccessible; string role = k != null ? Try(() => k.get_accRole(0)) : Try(() => a.get_accRole(kids[i]));
+      if (role == "45") o.Add(new string(' ', depth * 2 + 2) + "선택 항목 이름=" + (k != null ? Try(() => k.get_accName(0)) : Try(() => a.get_accName(kids[i]))) + " 선택됨=" + ((Num(k != null ? Try(() => k.get_accState(0)) : Try(() => a.get_accState(kids[i]))) & 16) != 0));
+      int c; roles.TryGetValue(role, out c); roles[role] = c + 1;
+      if (k != null && deep < 6 && c < 2) { deep++; Walk(k, depth + 1, o); }
+    }
+    foreach (var r in roles) o.Add(new string(' ', depth * 2 + 2) + "역할 " + r.Key + " 칸 " + r.Value + "개");
+  }
+  static int Num(string s) { int n; int.TryParse(s, out n); return n; }
+  static string Try(Func<object> f) { try { return Convert.ToString(f()); } catch { return "?"; } }
   public static object[] Props(IntPtr h, int[] ids) { IElem e; var o = new object[ids.Length]; if (uia.ElementFromHandle(h, out e) != 0 || e == null) return null; for (int i = 0; i < ids.Length; i++) { object v; o[i] = e.GetCurrentPropertyValue(ids[i], out v) == 0 ? v : null; } return o; }
 }
 "@
@@ -46,6 +67,15 @@ foreach ($id in $ids) { foreach ($top in [Look]::Tops($id)) {
   $seen++; Write-Output "=== 창 $($seen)  제목=$([Look]::Text($top) -replace '\d', '#')  class=$([Look]::Class($top))  크기=$([Look]::Box($top, $top))"
   $depth = @{ [string]$top = 0 }
   foreach ($h in [Look]::Kids($top)) {
+    if ($Detail) {
+      $p = [Look]::Props($h, @(30011, 30045, 30093, 30086, 30029, 30062, 30063, 30010))
+      if (-not $p -or ($Detail -split ',') -notcontains [string]$p[0]) { continue }
+      $n++; $value = [string]$p[1]; if (-not $value) { $value = [string]$p[2] }
+      Write-Output "--- $($p[0]) 비었음=$(-not $value.Trim()) 체크=$($p[3]) 켜짐=$($p[7]) 표기능=$($p[4]) 줄=$($p[5]) 칸=$($p[6])"
+      $o = New-Object 'System.Collections.Generic.List[string]'; [Look]::Tree($h, $o)
+      $o | ForEach-Object { Write-Output ('    ' + $(if ($_ -match '이름=(.*) 선택됨') { $_.Replace($Matches[1], (Safe $Matches[1])) } else { $_ })) }
+      continue
+    }
     $n++; $up = [string][Look]::GetParent($h); $d = 1 + [int]$depth[$up]; $depth[[string]$h] = $d
     $class = [Look]::Class($h)
     # 컨트롤 종류, 고정 번호(id), 켜짐, 접근성 역할, 상태, 기본 동작, 단축키, 이름. 값(Value)은 읽지 않음

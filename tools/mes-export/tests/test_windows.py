@@ -89,6 +89,13 @@ class Windows(unittest.TestCase):
         print(out, r.stderr.decode('utf-8', 'replace')[:500])
         for word in ('btnQuery', '[조회]', 'btnExcel', 'rdoLot', 'lblRows', '총 #건', 'RadioButton'):
             self.assertIn(word, out)
+        d = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE.parent / 'look.ps1'), '-Process', 'powershell', '-Title', '모의 재고',
+                            '-Detail', 'txtPart,cboPlace,grid,rdoLot'], capture_output=True, timeout=60)
+        detail = d.stdout.decode('utf-8', 'replace')
+        print(detail, d.stderr.decode('utf-8', 'replace')[:800])
+        self.assertIn('txtPart 비었음=False', detail)
+        self.assertIn('--- grid', detail)
+        out += detail
         for word in ('GCT', '50000', '비밀값'):
             self.assertNotIn(word, out)
         self.assertFalse(Path(str(self.src) + '.danger').exists())
