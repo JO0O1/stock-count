@@ -182,8 +182,8 @@ class Screen(Base):
         self.stops('human', '보지 못했습니다', [0, 0, 0], t_wait=20, **self.PICK)
 
     def test_human_one_row_not_selected(self):
-        """90줄 중 41번째 줄 하나만 빠짐"""
-        self.stops('humanpartly', ('선택되지 않은 줄', '보지 못했습니다'), [0, 0, 0], t_wait=25, **self.PICK)
+        # 90줄 중 60줄 표본에 걸리지 않는 3번째 줄 하나만 빠짐. 누르기 직전 전체 확인에서 걸려야 함
+        self.stops('humanpartly', '선택되지 않은 줄', [0, 0, 0], t_wait=25, **self.PICK)
 
     def test_human_reopens_old_screen(self):
         self.good('humanreopen', find=0, **self.HUMAN)

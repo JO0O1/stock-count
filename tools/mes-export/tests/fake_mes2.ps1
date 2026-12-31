@@ -57,7 +57,7 @@ public class FakeMes : Form {
     };
     timer.Tick += delegate { step++;
       if (mode == "humanreopen" && step == 1) { ActiveMdiChild.Close(); open(); return; }
-      if (mode.StartsWith("human") && grid.Rows == 30 && step > 1 || mode == "humanpartly" && grid.Rows == 90) { timer.Stop(); grid.Picked = true; if (mode == "humanpartly") grid.Skip = 40; return; }
+      if (mode.StartsWith("human") && grid.Rows == 30 && step > 1 || mode == "humanpartly" && grid.Rows == 90) { timer.Stop(); grid.Picked = true; if (mode == "humanpartly") grid.Skip = 2; return; }
       if (mode.StartsWith("human")) { if (mode != "humanpick" && mode != "humanpartly") timer.Stop(); if (mode != "humanitem") pick.Pick = 1; grid.Rows = mode == "humanpartly" ? 90 : 30; return; }
       grid.Rows = Math.Min(30, step * 10); if (step >= 3) timer.Stop(); };
     xlsx.Click += delegate {
