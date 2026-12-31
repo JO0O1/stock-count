@@ -28,7 +28,7 @@ async function patch(o){if(conn.demo){const d=LS.get('demo')||{};for(const k in 
 function send(o,log,any){
   if(RO()&&!any)return void setTimeout(()=>toast(cur.end?'마감되어 저장되지 않았습니다':'조사가 멈춰 있어 저장되지 않았습니다. 다시 시작되면 다시 입력하세요','bad'));
   const u={},b=`s/${cur.sid}/`;for(const k in o){u[b+k]=o[k];setAt(S,k,o[k])}
-  if(log)u[`h/${cur.sid}/${now()}${rid(4)}`]={u:me.id,t:now(),...log};
+  if(log)u[`h/${cur.sid}/${now()}${rid(4)}`]={u:me?.id||'admin',t:now(),...log};
   out.push(u);LS.set('out',{room:conn.room,out});flush();draw();
 }
 let busy=false,rt,chk=true,seenC=0; // chk: 끊겼다가 다시 보낼 때는 그 사이 재고가 갱신됐는지 먼저 봄
@@ -62,7 +62,7 @@ function net(){const n=$('net');n.className=live||!cur?'':'off';const N=out.leng
 const team=()=>cfg.users||[],mem=id=>{const i=team().findIndex(x=>x[0]===id);return i<0?null:{id,n:team()[i][1],c:i%COL.length}};
 let me=null;const setMe=()=>{me=mem(LS.get('me'))};
 const RO=()=>!!(cur?.end||cur?.hold);
-const U=()=>S.u||{},user=id=>mem(id)||U()[id]||null,color=u=>COL[(u?.c??8)%COL.length][0];
+const U=()=>S.u||{},user=id=>mem(id)||U()[id]||(id==='admin'?{n:'관리자',c:8}:null),color=u=>COL[(u?.c??8)%COL.length][0];
 const who=id=>{const u=user(id);return u?`<span class="who" style="background:${color(u)}">${esc(u.n)}</span>`:''};
 function hello(){if(!me||!cur||RO())return;send({[`u/${me.id}`]:{n:me.n,c:me.c,t:now(),i:open||''}})}
 setInterval(()=>{if(me&&cur&&!document.hidden&&U()[me.id])hello()},60000);
@@ -178,7 +178,7 @@ function item(it){
     return`<div class="q ${x.s}" data-g="${esc(g.q)}"><b>${num(g.q)}${ea(it)} × <em>${x.n}${u}</em></b>${x.s==='ok'&&x.c===null?'':x.c===null?`<span>${x.ok?`LOT ${x.ok}개 확인함. `:''}${one?'실물이 있나요?':`실물도 ${x.n}${u} 맞나요?`}</span>`:`<span class="st">${x.s==='ok'?(qd(g).length?`${u} 수 일치`:'일치'):`실물 ${x.c}${u} (${x.c>x.n?`${x.c-x.n}${u} 초과`:`${x.n-x.c}${u} 부족`})`}</span> ${by.map(b=>who(b)+(by.length>1?` ${S.c[g.k][b].n}`:'')).join(' ')}`}
 ${x.s==='ok'&&x.c===null?`<span class="st">LOT 확인 완료</span>`:x.c===null?`<div class="two"><button class="g" data-y${ro}>${one?'있음':'맞음'}</button><button class="r" data-n${ro}>${one?'없음':'다름'}</button></div>`:`<div class="two"><button data-n${ro}>고치기</button><button data-z${ro}>다시 조사</button></div>${x.s!=='no'?'':x.c<x.n?`${gone(it,g).map(o=>`<div class="ms">실물 없는 LOT: <b>${esc(o.l)}</b> ${S.z?.[o.l]?who(S.z[o.l].u):''}${ro?'':`<button data-fd="${esc(o.l)}">실물 찾음</button>`}</div>`).join('')}${x.c?`<button class="full pk" data-pk${ro}>${x.pick?'없는 LOT 다시 고르기':'없는 LOT 고르기'}</button>`:''}`:s.got<s.need?`<button class="full pk" data-wr${ro}>초과 LOT 번호 입력</button>`:''}`}${qd(g).map(o=>`<div class="ms">수량 다름: <b>${esc(o.l)}</b> 실물 ${num(S.l[o.l].q)}${ea(it)} ${who(S.l[o.l].u)}${ro?'':`<button data-un="${esc(o.l)}">취소</button>`}</div>`).join('')}</div>`};
   const L=o=>{const m=S.l?.[o.l];return`<li class="${m?'y':''}"><i>${m?'✓ ':''}${esc(o.l.slice(0,-6))}<b>${esc(o.l.slice(-6))}</b><br><span class="mut">${m?.q!=null&&m.q!==o.q?`${num(o.q)} → 실물 ${num(m.q)}${ea(it)}`:num(o.q)+ea(it)}</span></i>${m?who(m.u):''}${ro?'':`${m?'':`<button class="g" data-see="${esc(o.l)}">있음</button>`}<button data-qty="${esc(o.l)}">수량 다름</button>${m?`<button data-un="${esc(o.l)}">취소</button>`:''}`}</li>`};
-  const xs=[...(EX[it.id]||[]).map(l=>`<li class="x"><i>${esc(l)}</i>${who(S.l[l].u)}${ro?'':`<button data-un="${esc(l)}">취소</button>`}</li>`),...(XR[it.id]||[]).map(k=>`<li class="x"><i>바코드 훼손</i>${who(S.x[k].u)}${S.x[k].p?`<button data-pv="${k}">사진 보기</button>`:''}${ro?'':`<button data-ux="${k}">취소</button>`}</li>`)];
+  const xs=[...(EX[it.id]||[]).map(l=>`<li class="x"><i>${esc(l)}${S.k?.['l_'+l]?.s==='ok'?' · 해결됨':''}</i>${who(S.l[l].u)}${ro?'':`<button data-un="${esc(l)}">취소</button>`}</li>`),...(XR[it.id]||[]).map(k=>`<li class="x"><i>바코드 훼손${S.k?.['x_'+k]?.s==='ok'?' · 해결됨':''}</i>${who(S.x[k].u)}${S.x[k].p?`<button data-pv="${k}">사진 보기</button>`:''}${ro?'':`<button data-ux="${k}">취소</button>`}</li>`)];
   return`${o.length?`<div class="box wa">${o.map(who).join(' ')} 님도 이 품목을 조사하고 있습니다.</div>`:''}<h2>${esc(it.p)}</h2><p class="mut">${esc(it.nm)}</p>
 ${moved(it)?`<div class="box bad"><b>재조사가 필요합니다</b><br>${mvt(it)}. ${S.g[it.id].x?'처음부터 다시 조사하세요.':'변동된 칸만 다시 조사하세요.'}</div>`:early(it)?'<p class="ey">사전 조사 완료. 그 뒤로 재고 변동이 없습니다.</p>':''}${cur.hold?'<div class="box wa"><b>조사를 잠시 멈췄습니다</b><br>다시 시작될 때까지 입력할 수 없습니다.</div>':''}${s.s==='scan'?`<div class="box bad"><b>차이 나는 LOT을 찾아 주세요.</b><br>${s.G.some(x=>x.s==='no'&&x.c<x.n&&!x.pick)?'<b>부족한 칸:</b> 있는 박스를 모두 찍거나, 없는 LOT을 고르세요.<br>':''}${s.G.some(x=>x.over)?'<b>초과한 칸:</b> <b>관리자를 부르세요.</b> 바코드가 없으면 발행해서 붙이고, 빨간색이 나올 때까지 찍으세요.<br>':''}${s.need}개 중 ${s.got}개 확인했습니다.<div class="bar" style="margin:10px 0"><i style="width:${s.need?s.got/s.need*100:0}%"></i></div></div>`:s.s==='done'?`<div class="box ok"><b>차이 확인이 끝났습니다.</b><br>차이 내용을 저장했습니다.</div>`:s.s==='ok'?`<div class="box ok">${it.gs.some(g=>qd(g).length)?'<b>조사 완료!</b><br>수량이 다른 LOT을 저장했습니다.':'<b>수량 일치. 조사 완료!</b>'}</div>`:''}${rc?`<div class="rcd">재확인 완료 ${who(rc[1].u)}${ro||rc[1].u!==me.id?'':`<button data-dm="${rc[0]}">취소</button>`}</div>`:rq1?`<div class="box bad"><b>한 번 더 확인해 주세요</b><br>전산과 다른 내용이 맞는지 현물을 보고 확인하세요. 다르면 아래에서 고치세요.<ul class="rl">${dl.slice(0,6).map(x=>`<li>${esc(x[0])}${x[4]?` · LOT ${esc(x[4])}`:''}${x[5]!==''&&x[6]!==''&&x[6]?`<br>전산 ${num(x[5])} → 실물 <b>${num(x[6])}</b>`:''}</li>`).join('')}${dl.length>6?`<li>외 ${dl.length-6}건</li>`:''}</ul>${s.by.length===1&&s.by[0]===me.id?'<br>처음 조사한 사람이 아닌 다른 사람이 보면 더 정확합니다.':''}<button class="g full" style="margin-top:12px" data-rc>다시 봐도 같음</button></div>`:FIN(s.s)&&nx&&!RO()?`<button class="p full nx" data-next>다음 품목<small>${esc(nx.p)}</small></button>`:''}${rc&&nx&&!RO()?`<button class="p full nx" data-next>다음 품목<small>${esc(nx.p)}</small></button>`:''}
 <div class="gs">${it.gs.map(q).join('')}</div>${it.gs.length>1&&s.s==='todo'&&!ro?`<button class="g full" data-all>전부 맞음</button>`:''}
@@ -188,7 +188,7 @@ ${xs.length?`<h3>전산에 없는 LOT</h3><ul>${xs.join('')}</ul>`:''}
 <h3>메모</h3><ul>${memo.map(([k,m])=>`<li><i>${esc(m.w)}</i>${who(m.u)}${ro||m.u!==me.id?'':`<button data-em="${k}">고치기</button><button data-dm="${k}">지우기</button>`}</li>`).join('')}</ul>${ro?'':'<button data-mm>메모 쓰기</button>'}
 <p></p><button class="p full" data-next>${FIN(s.s)&&nx?'다음 품목':'목록으로'}</button>`;
 }
-let dopen=false;document.addEventListener('toggle',e=>{if(e.target.tagName==='DETAILS')dopen=e.target.open},true);
+let dopen=false;document.addEventListener('toggle',e=>{if(e.target.id==='cd')cdo=e.target.open;else if(e.target.tagName==='DETAILS')dopen=e.target.open},true);
 // 의견: 이름 없이 저장. 같은 기기에서 다시 내면 고쳐짐
 const FE=['쉬웠어요','보통이에요','어려웠어요'],FB=['바코드가 잘 인식 안 됨','글씨가 작아요','무엇을 눌러야 할지 모르겠어요','품번 찾기가 어려워요','느리거나 끊겨요','설명서가 어려워요'];
 let fb=null;const fbId=()=>{const o=LS.get('fb');if(o?.sid===cur.sid)return o.id;const id=rid(10);LS.set('fb',{sid:cur.sid,id});return id},fbDone=()=>{const o=LS.get('fb');return o?.sid===cur.sid&&S.f?.[o.id]};
@@ -257,6 +257,7 @@ $('m').addEventListener('click',e=>{
   else if(d.ry||d.rn||d.rq||d.rx){if(RO())return;const l=d.ry||d.rn||d.rq||d.rx,o=lots[l],i=o.it.id,ok=n=>{send({[`l/${l}`]:{u:me.id,t:now(),i,v:1,...(n==null?{}:{q:n})},[`z/${l}`]:null},{a:n==null?'투입중 맞음':'투입중 수량 다름',l,...(n==null?{}:{n})});toast('저장했습니다','ok')},no=()=>{send({[`z/${l}`]:{u:me.id,t:now(),i},[`l/${l}`]:null},{a:'투입중 없음',l});toast('실물 없음으로 저장했습니다','ok')};
     if(d.ry)ok();else if(d.rn)no();else if(d.rx)send({[`l/${l}`]:null,[`z/${l}`]:null},{a:'투입중 확인 취소',l});else pad('실물은 몇 개인가요?',`${o.mc} · 전산은 ${num(o.q)}${ea(o.it)}`,function f(n){n===0?no():sureQ(n,o,()=>ok(n),()=>pad('실물은 몇 개인가요?',`${o.mc} · 전산은 ${num(o.q)}${ea(o.it)}`,f))})}
   else if(d.pv)seePic(d.pv);
+  else if(d.ck)callDo(d.ck,'k');else if(d.cx)callDo(d.cx,'x');else if(d.cr)callDo(d.cr,'r');
   else if(d.ux){if(RO())return;const k=d.ux,q=`pic/${cur.sid}/${k}`,f=()=>{const h=S.x?.[k]?.p,i=S.x?.[k]?.i||'etc';pq=pq.filter(x=>x[1]!==q);pqKeep();send({[`x/${k}`]:null,},{a:'바코드 훼손 취소',i});if(h)patch({[q]:null}).catch(()=>{});if(page==='admin')draw(1)};if(it)f();else dlg('<h2>이 사진을 지울까요?</h2><p>바코드를 재발행했거나 잘못 찍은 사진일 때만 지우세요. 되돌릴 수 없습니다.</p>',[['지우기','r',f],['취소','',()=>{}]])}
   else if(!it||RO()&&d.next===undefined)return;
   else if(d.y!==undefined){const g=G();setCount(it,g,g.lots.length);toast('저장했습니다','ok');if(FIN(it.st.s))scrollTo(0,0)}
@@ -452,8 +453,24 @@ function reUI(){const L=$('rl');if(!L)return;calc();const f=$('rq').value.trim()
   $('rb').onclick=()=>dlg(`<h2>${rsel.size}개 품목을 다시 조사할까요?</h2><p>이 품목은 처음부터 다시 조사합니다. 이전 결과는 이력으로 남습니다. 직원 휴대폰에는 "재조사 필요"로 나옵니다.</p>`,[['재조사로 지정','p',()=>reMark([...rsel])],['취소','',()=>{}]])}
 const upBox=()=>cur?`<div class="up"><div><span>재고 기준 시각</span><b>${bT(cur.base)}</b></div><div><span>파일 올린 시각</span><b>${bT(cur.up||cur.at)}</b></div></div>${ups().length>1?`<details><summary>갱신 이력 ${ups().length-1}번</summary><ul>${ups().slice(1).reverse().map(x=>`<li><i><b>${bT(x.b)} 기준</b><br>${bT(x.u)}에 올림 · 유지 ${x.k}개, 재조사 ${x.r}개 품목<br>신규 ${x.a}, 삭제 ${x.d}, 수량 ${x.q}, 창고·설비 ${x.w}개 LOT</i></li>`).join('')}</ul></details>`:''}<div id="hd2"></div>`:'',reBox=()=>cur?`<details id="rd"><summary>재조사할 품목 직접 지정</summary><p>전산은 그대로여도 실물이 옮겨졌을 수 있는 품목을 고르세요. 품번이나 구분(예: 프로품)으로 찾을 수 있습니다.</p><input class="big" id="rq" type="search" autocomplete="off" placeholder="품번 또는 구분"><ul id="rl"></ul><p></p><button class="p full" id="rb">재조사로 지정</button></details>`:'';
 // 관리자가 가서 바코드를 확인하거나 새로 붙일 박스
-function calls(){const L=[];for(const it of items){it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push([it,`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,cby(g)])});for(const l of EX[it.id]||[])L.push([it,`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);for(const k of XR[it.id]||[])L.push([it,'바코드 훼손',[S.x[k].u],k])}for(const k of XR.etc||[])L.push([{p:'품목 모름'},'바코드 훼손',[S.x[k].u],k]);for(const l of EX.etc||[])L.push([{p:'품목 모름'},`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,[S.l[l].u]]);
-  return L.length?`<h3>바코드 확인·재발행 필요 ${L.length}건</h3><ul id="cl">${L.map(([i,t,u,k])=>`<li><i><b>${esc(i.p)}</b><br>${esc(t)}</i>${u.map(who).join(' ')}${k?`${S.x[k].p?`<button data-pv="${k}">사진 보기</button>`:''}${i.id||RO()||!me?'':`<button data-ux="${k}">지우기</button>`}`:''}</li>`).join('')}</ul><p></p>`:''}
+// 관리자가 처리한 것은 S.k 에 남김. s: ok 해결함(조사 결과는 그대로), x 목록에서 뺌(o = 빼기 전 값, 되돌릴 때 씀). n = 해결할 때의 초과 수. 그 뒤 초과 수가 바뀌면 다시 목록에 나옴
+let cdo=false;const ADM='admin';
+function callL(){const L=[];for(const it of items)it.gs.forEach(g=>{const x=gst(g);if(x.over)L.push({k:'c_'+g.k,p:it.p,t:`${num(g.q)}${ea(it)}짜리 ${x.over}${ut(it,g.q)} 초과`,u:cby(g),n:x.over,it,g})});
+  for(const[i,a]of Object.entries(EX))for(const l of a)L.push({k:'l_'+l,p:byId[i]?.p||'품목 모름',t:`${fresh(l)?'새로 발행된 LOT(재고 갱신 필요)':'전산에 없는 LOT'} ${l}`,u:[S.l[l].u],i});
+  for(const[i,a]of Object.entries(XR))for(const k of a)L.push({k:'x_'+k,p:byId[i]?.p||'품목 모름',t:'바코드 훼손',u:[S.x[k].u],pic:S.x[k].p&&k,i});
+  return L.map(c=>{const v=S.k?.[c.k];return{...c,ok:v?.s==='ok'&&(c.n===undefined||v.n===c.n)&&v}}).sort((a,b)=>a.p.localeCompare(b.p,'ko'))}
+function calls(){const A=callL(),L=A.filter(c=>!c.ok),D=[...A.filter(c=>c.ok).map(c=>({...c,h:'해결',v:c.ok})),...Object.entries(S.k||{}).filter(([,v])=>v.s==='x').map(([k,v])=>({k,p:v.p,t:v.w,u:[],h:'뺌',v}))].sort((a,b)=>b.v.t-a.v.t),ro=RO();
+  return(L.length?`<h3>바코드 확인·재발행 필요 ${L.length}건</h3>${ro?'':'<p class="mut">바코드를 재발행하거나 확인을 끝냈으면 <b>해결</b>, 실물이 없거나 잘못 찍은 것이면 <b>빼기</b>를 누르세요.</p>'}<ul id="cl">${L.map(c=>`<li><i><b>${esc(c.p)}</b><br>${esc(c.t)}</i>${c.u.map(who).join(' ')}${c.pic?`<button data-pv="${c.pic}">사진 보기</button>`:''}${ro?'':`<button class="g" data-ck="${esc(c.k)}">해결</button><button data-cx="${esc(c.k)}">빼기</button>`}</li>`).join('')}</ul><p></p>`:'')
+    +(D.length?`<details id="cd"${cdo?' open':''}><summary>처리한 바코드 ${D.length}건</summary><ul>${D.map(c=>`<li><i><b>${esc(c.p)}</b><br>${esc(c.t)}<br><span class="mut">${c.h} · ${hm(c.v.t)}</span></i>${who(c.v.u)}${ro?'':`<button data-cr="${esc(c.k)}">되돌리기</button>`}</li>`).join('')}</ul></details>`:'')}
+const kPath=(k)=>k[0]==='c'?'c/'+k.slice(2):k[0]==='l'?'l/'+k.slice(2):'x/'+k.slice(2);
+function callDo(k,a){if(RO())return;calc();const c=callL().find(c=>c.k===k),u=me?.id||ADM,t=now(),L={u,...(c?.g||c?.i in byId?{i:c.i||c.it.id}:{}),...(k[0]==='l'?{l:k.slice(2)}:{})};
+  if(a==='r'){const v=S.k?.[k];if(!v)return;const p=kPath(k),cu=p.split('/').reduce((x,y)=>x?.[y],S);
+    // 뺀 뒤에 새로 입력한 것이 있으면 그것을 두고, 기록만 지움
+    const back=v.s==='x'&&(k[0]==='c'?!!cu&&Object.values(cu).every(x=>x.f):!cu);send({[`k/${k}`]:null,...(back?{[p]:v.o}:{})},{...L,a:'바코드 처리 되돌림',w:v.w||''});calc();return toast(v.s==='x'&&!back?'그 뒤에 새로 조사한 결과가 있어 그대로 두었습니다':'되돌렸습니다','ok')}
+  if(!c)return toast('이미 바뀐 항목입니다','bad');
+  if(a==='k'){send({[`k/${k}`]:{u,t,s:'ok',...(c.n===undefined?{}:{n:c.n})}},{...L,a:'바코드 해결',w:`${c.p} ${c.t}`});calc();return toast('해결로 표시했습니다','ok')}
+  const o=kPath(k).split('/').reduce((x,y)=>x?.[y],S),n=c.g?.lots.length;
+  dlg(`<h2>${c.g?'초과가 아닌가요?':'목록에서 뺄까요?'}</h2><p><b>${esc(c.p)}</b><br>${esc(c.t)}</p><p>${c.g?`실물 수를 전산과 같은 <b>${n}${ut(c.it,c.g.q)}</b>로 고칩니다.`:k[0]==='l'?'이 LOT을 찍은 기록을 뺍니다. 실물이 없거나 잘못 찍은 LOT일 때만 누르세요.':'바코드 훼손 표시를 뺍니다. 실물이 없거나 잘못 누른 것일 때만 누르세요.'}</p><p class="mut">"처리한 바코드"에서 되돌릴 수 있습니다.</p>`,[['빼기','r',()=>{calc();const e=callL().find(x=>x.k===k);if(!e||e.t!==c.t)return toast('그 사이 바뀌었습니다. 다시 확인하세요','bad');send({[`k/${k}`]:{u,t:now(),s:'x',p:c.p,w:c.t,o},[kPath(k)]:c.g?{[u]:{n,t:now(),f:1}}:null},{...L,a:'바코드 목록에서 뺌',w:`${c.p} ${c.t}`,...(c.g?{q:c.g.q,n}:{})});calc();toast('뺐습니다','ok')}],['취소','',()=>{}]])}
 // ===== 미리 센 것은 두고 재고만 새 파일로 바꾸기
 // 두 재고를 LOT 단위로 비교. 품번, 수량, 공정, 창고, 투입설비 중 하나라도 다르면 변동. 묶음은 LOT 구성까지 같아야 그대로
 function stDiff(old,nw){const A=old.lots,B=nw.lots,d={add:0,del:0,q:0,w:0,p:0},sm=(a,b)=>!!a&&!!b&&a.q===b.q&&a.mc===b.mc&&a.wh===b.wh&&a.pr===b.pr&&a.it.p===b.it.p;
@@ -534,7 +551,7 @@ const dmenu=()=>`<nav class="dm">${[['d1','진행 현황'],['d2','확인 필요'
 
 // ================= 백업과 복원 (관리자 화면에서만 씀)
 // 서버: cfg0/<조사> = 복원하면서 명단·설정을 바꿨을 때 그 전 것. bk/<조사> = 마지막 백업 기록, past/<조사> = 새로 시작하기 전의 지난 조사 (재고·결과·사진은 원래 자리에 그대로 있음)
-const BKV=1,BKG=['u','c','l','z','x','m','g','f'];
+const BKV=1,BKG=['u','c','l','z','x','m','g','f','k'];
 // 결과가 바뀌었는지 비교하는 값. 접속 시간(u)은 빼고, 칸 순서가 달라도 같은 값이 나옴
 const canon=v=>{if(!v||typeof v!=='object')return JSON.stringify(v);const a=[];for(const k of Object.keys(v).sort()){const x=v[k]==null?'':canon(v[k]);if(x&&x!=='{}')a.push(JSON.stringify(k)+':'+x)}return`{${a.join()}}`}; // 빈 칸은 서버가 저장하지 않으므로 뺌
 // 다섯 가지를 따로 비교해서 무엇이 바뀌었는지 알려 줌. 작업 기록과 사진은 한 번 쓰면 고치지 않고 지우거나 새로 넣기만 하므로 번호 목록으로 비교함
