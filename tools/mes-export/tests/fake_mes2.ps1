@@ -31,13 +31,13 @@ public class FakeMes : Form {
     var find = Put(bar, new Btn(), mode == "renamed" ? "SimOther" : "SimFind", "simpleButton1", 10, 10, 60); var xlsx = Put(bar, new Btn(), "SimXlsx", "simpleButton1", 80, 10, 60);
     var danger = Put(bar, new Btn(), "SimErase", "simpleButton1", 150, 10, 60); xlsx.Enabled = mode != "disabled";
     danger.Click += delegate { File.WriteAllText(source + ".danger", "x"); };
-    var f = new Form(); f.Text = "모의 재고"; f.MdiParent = this; f.WindowState = FormWindowState.Maximized;
+    var f = new Form(); f.Text = "모의 재고"; f.MdiParent = this; f.StartPosition = FormStartPosition.Manual; f.SetBounds(0, 0, 860, 380);
     var pick = Put(f, new Choice(), "SimMode", "", 10, 10, 100); if (mode == "itemmode") pick.Pick = 0;
     foreach (var id in new[] { "SimPlace", "SimPart", "SimLot" }) { var outer = Put(f, new Panel(), id, "", 120 + 110 * (id.Length - 6), id == "SimPlace" ? 10 : 40, 100); Put(outer, new TextBox(), "", mode == "filtered" && id == "SimPart" ? "50000" : "", 0, 0, 90); }
     var date = Put(f, new CheckBox(), "SimDate", "입고일", 480, 10, 80); date.Checked = mode == "dated";
     Put(f, grid, "SimGrid", "", 10, 80, 800); grid.Height = 280; if (mode == "prefilled") grid.Rows = 30;
     f.Show();
-    if (mode == "othertab") { var o = new Form(); o.Text = "다른 화면"; o.MdiParent = this; o.WindowState = FormWindowState.Maximized; o.Show(); }
+    if (mode == "othertab") { var o = new Form(); o.Text = "다른 화면"; o.MdiParent = this; o.StartPosition = FormStartPosition.Manual; o.SetBounds(0, 0, 860, 380); o.Show(); }
     int step = 0;
     find.Click += delegate {
       File.AppendAllText(source + ".find", "1");

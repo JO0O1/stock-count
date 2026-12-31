@@ -102,7 +102,7 @@ class Screen(Base):
         p = subprocess.Popen(['powershell', '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', str(HERE / 'fake_mes2.ps1'), '-Mode', mode, '-Source', str(self.src)])
         self.addCleanup(lambda: (p.kill(), p.wait()))
         from pywinauto import Desktop
-        end = time.monotonic() + 40
+        end = time.monotonic() + 25
         while not Desktop(backend='win32').windows(title='모의 업무 화면', process=p.pid, visible_only=True):
             self.assertLess(time.monotonic(), end, '가짜 창이 뜨지 않음')
             time.sleep(0.3)
