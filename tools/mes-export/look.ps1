@@ -5,7 +5,7 @@ param([Parameter(Mandatory = $true)][string]$Process, [string]$Title = '', [int]
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
 # 파워셸에서는 일반 윈도우 단추를 알아보는 부분이 저절로 켜지지 않아 직접 켬
-[Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([UIAutomationClientsideProviders.UIAutomationClientSideProviders].Assembly.GetName())
+[Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)
 $A = [Windows.Automation.AutomationElement]; $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
 $ids = @(Get-Process | Where-Object { $_.ProcessName -like $Process } | ForEach-Object { $_.Id })
 if (-not $ids) { Write-Output '프로그램이 켜져 있지 않습니다.'; exit 1 }
