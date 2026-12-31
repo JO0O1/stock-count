@@ -174,6 +174,8 @@ def run(screen, folder, *, timeouts=None, warehouses=None, clock=Clock, env=None
                     return False
             wait(written, t['save'], '엑셀 저장이 제시간에 끝나지 않았습니다.', screen.after_export)
             log['file_saved'] = clock.now().isoformat(timespec='seconds')
+            screen.after_export()  # 파일이 다 써진 뒤에 늦게 나온 알림
+            calm()
             now = screen.state()
             if now['busy'] or now['rows'] != last['rows'] or now['stamp'] != last['stamp']:
                 raise Stop('저장하는 동안 MES 화면이 바뀌었습니다.')
@@ -199,5 +201,8 @@ def run(screen, folder, *, timeouts=None, warehouses=None, clock=Clock, env=None
                 except (Stop, OSError):
                     log['kept'] = pending.name
             log['finished'] = clock.now().isoformat(timespec='seconds')
-            with open(folder / '실행기록.jsonl', 'a', encoding='utf-8') as f:
-                f.write(json.dumps(log, ensure_ascii=False) + '\n')
+            try:
+                with open(folder / '실행기록.jsonl', 'a', encoding='utf-8') as f:
+                    f.write(json.dumps(log, ensure_ascii=False) + '\n')
+            except OSError:
+                say('실행 기록을 남기지 못했습니다. 저장 폴더를 확인하세요.')  # 기록 실패가 원래 결과를 가리지 않게 함

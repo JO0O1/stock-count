@@ -22,7 +22,8 @@ def load(path):
 
 
 def look(config):
-    """설정을 만들 때 쓰는 창 구성 목록. 표 안의 재고와 입력된 값은 보이지 않게 함"""
+    """설정을 만들 때 쓰는 창 구성 목록. 표 안의 재고와 입력된 값, 글자 칸의 숫자와 영문(품번, LOT)은 보이지 않게 함"""
+    import re
     from pywinauto import Desktop
     from windows_screen import process_name
     wins = Desktop(backend='uia').windows(title_re=config['window_title'], visible_only=True)
@@ -35,9 +36,9 @@ def look(config):
     def walk(e, depth):
         i = e.element_info
         if i.control_type in show:
-            name = '(값 가림)' if i.control_type in hide else (i.name or '')[:40]
+            name = '(값 가림)' if i.control_type in hide else (re.sub('[A-Za-z0-9]', '#', i.name or '') if i.control_type == 'Text' else i.name or '')[:40]
             print('  ' * depth + f'{i.control_type}  id={i.automation_id!r}  name={name!r}  켜짐={e.is_enabled()}')
-        if i.control_type in ('Table', 'DataGrid', 'List', 'Tree'):
+        if i.control_type in ('Table', 'DataGrid', 'List', 'Tree', 'DataItem', 'ListItem', 'TreeItem', 'Custom'):
             return  # 표 안쪽은 실제 재고이므로 내려가지 않음
         for c in e.children():
             walk(c, depth + 1)
@@ -71,7 +72,7 @@ def main(argv, ask=input):
         print('이 파일을 관리자 화면에 직접 올리고, "MES에서 재고를 뽑은 시각"을 위의 재고 기준 시각으로 맞추세요.')
         return 0
     except (Stop, BadFile) as e:
-        print(f'\n멈췄습니다. {e}\n{MANUAL}')
+        print(f'\n멈췄습니다. {e}\n이미 누른 단추가 MES에서 늦게 처리될 수 있습니다. MES 화면이 멈춘 뒤 확인하세요.\n{MANUAL}' if argv[0] == 'run' else f'\n멈췄습니다. {e}')
         return 1
     except KeyboardInterrupt:
         print(f'\n사람이 멈췄습니다. MES에 열린 창이 있는지 확인하세요.\n{MANUAL}')

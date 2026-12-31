@@ -53,6 +53,8 @@ class FakeScreen:
         self.asked = self.saved = None
         self.pressed = []
         self.path = None
+        self.late = False
+        self.calls = 0
 
     def attach(self):
         if self.o.get('attach'):
@@ -68,6 +70,8 @@ class FakeScreen:
         at = self.o.get('popup_after')
         if at and at in self.pressed:
             return '모의 알림'
+        if self.late:
+            return '모의 오류'
         return self.o.get('popup')
 
     def state(self):
@@ -101,6 +105,9 @@ class FakeScreen:
             (self.o.get('writer') or write)(path)
 
     def after_export(self):
+        # 파일을 다 확인한 뒤(2초 넘게 지난 뒤)에야 나오는 알림
+        self.calls += 1
+        self.late = bool(self.o.get('late_popup')) and self.clock.tick() - self.saved >= 2 and self.calls > self.o['late_popup']
         if self.o.get('growing_file') and self.clock.tick() - self.saved < 5:
             with open(self.path, 'ab') as f:
                 f.write(b'x')

@@ -86,7 +86,11 @@ def _check(wb, expect_rows, warehouses):
         lots[lot] += 1
         places[_text(r[ix['창고명']])] += 1
     # 합계 줄은 하나만, 합계 수식이거나 실제 합계와 같은 숫자일 때만 인정
-    if len(sums) > 1 or any(not (re.match(r'=(SUBTOTAL|SUM)\(', s, re.I) if isinstance(s, str) else abs(s - total) < 0.01) for s in sums):
+    def is_sum(s):
+        if isinstance(s, str):
+            return bool(re.match(r'=(SUBTOTAL|SUM)\(', s, re.I))
+        return isinstance(s, (int, float)) and not isinstance(s, bool) and abs(s - total) < 0.01
+    if len(sums) > 1 or not all(map(is_sum, sums)):
         bad['합계가 맞지 않는 줄'] += len(sums)
     if not lots:
         raise BadFile('재고 줄이 없습니다.')

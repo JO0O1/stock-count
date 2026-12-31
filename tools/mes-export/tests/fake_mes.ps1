@@ -15,6 +15,7 @@ public class FakeMes : Form {
     query = Add(new Button(), mode == "renamed" ? "btnOther" : "btnQuery", "조회", 480, 10, 80); excel = Add(new Button(), "btnExcel", "엑셀", 570, 10, 80);
     danger = Add(new Button(), "btnDelete", "삭제", 660, 10, 80);
     rows = Add(new Label(), "lblRows", "총 5건", 10, 45, 150); busy = Add(new Label(), "lblBusy", "조회 중입니다", 170, 45, 150); busy.Visible = false; stamp = Add(new Label(), "lblStamp", "A", 330, 45, 150);
+    Add(new Label(), "lblLot", "선택 LOT 10000001GCT000001", 500, 45, 240);
     grid = new DataGridView(); grid.Name = "grid"; grid.SetBounds(10, 80, 740, 330); grid.Columns.Add("a", "PART-NO"); grid.Rows.Add("비밀값"); Controls.Add(grid);
     danger.Click += delegate { File.WriteAllText(source + ".danger", "x"); };
     query.Click += delegate { if (mode == "ignored") return; if (mode == "stamponly") { stamp.Text = "B"; return; } busy.Visible = true; rows.Text = ""; timer.Interval = mode == "slow" ? 60000 : 1200; timer.Start(); };

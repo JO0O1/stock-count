@@ -17,7 +17,7 @@ KINDS = {'text': 'Text', 'edit': 'Edit', 'combo': 'ComboBox', 'radio': 'RadioBut
 
 def check_config(c):
     """설정이 빠졌거나 위험하면 Stop"""
-    for k in ('window_title', 'process', 'query', 'export', 'rows', 'conditions', 'save_dialog'):
+    for k in ('folder', 'window_title', 'process', 'query', 'export', 'rows', 'conditions', 'save_dialog'):
         if not c.get(k):
             raise Stop(f'설정에 {k} 칸이 없습니다.')
     if not c.get('busy'):
@@ -60,6 +60,7 @@ class WindowsScreen:
     def __init__(self, config):
         self.c = check_config(config)
         self.win = None
+        self.late = None  # 1초 안에 돌아오지 않은 누르기
 
     # ---------- 찾기
     def attach(self):
@@ -159,8 +160,7 @@ class WindowsScreen:
                 'stamp': self._value(c['stamp']) if c.get('stamp') else None}
 
     # ---------- 누르기
-    @staticmethod
-    def _press(e):
+    def _press(self, e):
         """단추를 한 번 누름. 좌표를 쓰지 않음.
 
         일반 단추에는 윈도우의 클릭 신호를 보내고 기다리지 않음. UIA의 Invoke는 단추가 연 창이 닫힐 때까지
@@ -182,6 +182,7 @@ class WindowsScreen:
         t = threading.Thread(target=go, daemon=True)
         t.start()
         t.join(1)
+        self.late = t if t.is_alive() else None
         if failed:
             raise Stop('단추를 안전하게 누를 수 없는 화면입니다. 수동으로 하세요.') from failed[0]
 
@@ -189,6 +190,8 @@ class WindowsScreen:
         self._press(self._one(self.c['query']))
 
     def export(self, path):
+        if self.late and self.late.is_alive():
+            raise Stop('앞에서 누른 조회 단추가 아직 처리 중입니다. MES가 멈춘 뒤 직접 확인하세요.')
         d = self.c['save_dialog']
         self._press(self._one(self.c['export']))
         end = time.monotonic() + d.get('timeout', 15)
@@ -224,5 +227,7 @@ class WindowsScreen:
                 text = ' '.join((e.element_info.name or '') for e in w.descendants(control_type='Text'))
                 if re.fullmatch(rule['title'], title) and rule['text'] in text:
                     self._press(self._one({'kind': 'button', 'name': rule['button']}, w))
-                    time.sleep(0.3)
+                    end = time.monotonic() + 3
+                    while h in self._others() and time.monotonic() < end:  # 늦게 닫히는 알림을 문제로 보지 않게
+                        time.sleep(0.1)
                     break

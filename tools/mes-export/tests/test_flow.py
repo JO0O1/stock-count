@@ -118,6 +118,13 @@ class Screens(Base):
     def test_screen_requeried_while_saving(self):
         self.stops('바뀌었습니다', ['query', 'export'], requery=True)
 
+    def test_popup_right_after_file_is_written(self):
+        self.stops('알림창', ['query', 'export'], late_popup=9)
+
+    def test_log_failure_does_not_hide_result(self):
+        (self.dir / '실행기록.jsonl').mkdir()
+        self.assertEqual(self.go()['result'], '성공')
+
     def test_unknown_error_hides_details(self):
         self.stops('알 수 없는 오류', [], attach=RuntimeError('비밀 경로'))
         self.assertNotIn('비밀', (self.dir / '실행기록.jsonl').read_text(encoding='utf-8'))
@@ -145,6 +152,8 @@ class Files(Base):
         self.bad('다른 값만 있는 줄', data=self.tail(창고명='시험 창고 0'))
         self.bad('합계가 맞지 않는', data=self.tail(수량=5), total=False)
         self.bad('합계가 맞지 않는', data=self.tail(수량='=A1'), total=False)
+        self.bad('합계가 맞지 않는', data=self.tail(수량=NOW), total=False)
+        self.bad('합계가 맞지 않는', data=self.tail(수량=True), total=False)
         good = sum(r[HEAD.index('수량')] for r in rows())
         self.assertEqual(verify(write(self.dir / 'b.xlsx', self.tail(수량=good), total=False))['lots'], 30)
 

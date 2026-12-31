@@ -77,6 +77,8 @@ class Windows(unittest.TestCase):
         self.assertIn('powershell.exe', out.getvalue().lower())
         self.assertIn('btnQuery', out.getvalue())
         self.assertNotIn('50000', out.getvalue())
+        self.assertIn('lblLot', out.getvalue())
+        self.assertNotIn('GCT', out.getvalue())
         self.assertNotIn('비밀값', out.getvalue())
 
     def test_item_mode(self):
