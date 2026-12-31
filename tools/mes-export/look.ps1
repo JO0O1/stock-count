@@ -3,9 +3,7 @@
 # 표와 목록 안, 입력된 값은 읽지 않음. 글자 칸은 화면 용어가 있을 때만 보이고 숫자와 영문은 #으로 가림
 param([Parameter(Mandatory = $true)][string]$Process, [string]$Title = '', [int]$Max = 1500, [int]$Seconds = 60)
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
-# 파워셸에서는 일반 윈도우 단추를 알아보는 부분이 저절로 켜지지 않아 직접 켬
-[Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [Windows.Automation.AutomationElement]; $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
 $ids = @(Get-Process | Where-Object { $_.ProcessName -like $Process } | ForEach-Object { $_.Id })
 if (-not $ids) { Write-Output '프로그램이 켜져 있지 않습니다.'; exit 1 }
@@ -18,6 +16,8 @@ function Show($e, $depth) {
   $script:n++
   try {
     $c = $e.Current; $type = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''
+    # 파워셸에서는 일반 윈도우 칸이 모두 Pane으로 보이므로 창 종류 이름으로 구분. 이때 번호(id)는 실행할 때마다 바뀌는 값이라 설정에 쓸 수 없음
+    if ($type -eq 'Pane' -and $c.ClassName -match 'BUTTON|EDIT|COMBOBOX|STATIC') { $type = @{ BUTTON = 'Button'; EDIT = 'Edit'; COMBOBOX = 'ComboBox'; STATIC = 'Text' }[$Matches[0].ToUpper()] }
     $name = [string]$c.Name
     if ($name -and $c.ClassName -match 'EDIT|COMBO|LIST') { $name = '(값 가림)' }
     elseif ($name) {
