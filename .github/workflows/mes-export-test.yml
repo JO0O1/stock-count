@@ -40,3 +40,33 @@ jobs:
         run: |
           a=(); for t in ${{ matrix.tests }}; do a+=(tests.test_windows.Windows.$t); done
           timeout 150 python -m unittest -v "${a[@]}"
+  no-install:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        tests:
+          - Files.test_good_and_total Files.test_bad_rows Files.test_bad_quantity Files.test_tail_and_columns Files.test_broken Files.test_compare
+          - Screen.test_good Screen.test_rows_arrive_slowly Screen.test_screen_hangs_while_querying
+          - Screen.test_ready_presses_nothing Screen.test_wrong_program_and_dangerous_config Screen.test_prefilled
+          - Screen.test_item_mode Screen.test_filtered Screen.test_dated Screen.test_other_tab
+          - Screen.test_renamed Screen.test_disabled Screen.test_ignored Screen.test_alert Screen.test_changed
+          - Screen.test_wrong_dialog Screen.test_no_dialog Screen.test_asks_after_saving Screen.test_requery Screen.test_rows_differ_from_file
+    defaults:
+      run:
+        working-directory: tools/mes-export
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - shell: bash
+        run: |
+          a=(); for t in ${{ matrix.tests }}; do a+=(tests.test_win.$t); done
+          timeout 200 python -m unittest -v "${a[@]}"

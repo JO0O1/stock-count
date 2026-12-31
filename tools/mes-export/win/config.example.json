@@ -1,0 +1,14 @@
+{
+  "allowed_by_company": false,
+  "folder": "C:\\여기에\\회사에서\\허용한\\로컬폴더",
+  "process": "powershell",
+  "title": "모의 업무 화면",
+  "screen": "모의 재고",
+  "query": "SimFind",
+  "export": "SimXlsx",
+  "grid": "SimGrid",
+  "choice": {"SimMode": "LOT별"},
+  "empty": ["SimPlace", "SimPart", "SimLot"],
+  "uncheck": ["SimDate"],
+  "save_title": "다른 이름으로 저장|Save As"
+}
