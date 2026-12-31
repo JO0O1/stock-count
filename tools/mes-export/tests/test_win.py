@@ -1,4 +1,5 @@
 """설치 없는 도구(win/mes.ps1) 시험. 윈도우에서만. 현장과 같은 구조의 가짜 창(fake_mes2.ps1)을 씀"""
+import hashlib
 import json
 import os
 import subprocess
@@ -33,7 +34,7 @@ class Base(unittest.TestCase):
         self.dir.mkdir()
 
     def mes(self, *a):
-        r = subprocess.run(PS + [str(HERE.parent / 'win' / 'mes.ps1'), *map(str, a)], capture_output=True, timeout=60)
+        r = subprocess.run(PS + [str(HERE.parent / 'win' / 'mes.ps1'), *map(str, a)], capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
         out = r.stdout.decode('utf-8', 'replace')
         self.assertFalse(r.stderr, r.stderr.decode('utf-8', 'replace')[:1500])
         print('   |', ' / '.join(out.split('\n')).replace('\r', '')[:300])
@@ -171,6 +172,26 @@ class Screen(Base):
         r = self.good('human', find=0, **self.HUMAN)
         self.assertEqual(r['query_by'], '사람')
         self.assertLessEqual(r['query_started'], r['query_finished'])
+
+    def test_icon_button(self):
+        self.open('human')
+        code, out = self.go('button', **self.HUMAN)
+        self.assertEqual(code, 0, out)
+        self.assertIn('아직 재고는 바뀌지 않았습니다', out)
+        self.assertEqual(self.pressed(), [0, 1, 0])
+        r = self.log()  # 관리자 화면이 읽는 기록
+        self.assertEqual((r['result'], r['lots'], r['screen_rows']), ('성공', 30, 30))
+        self.assertEqual(r['sha256'], hashlib.sha256((self.dir / r['file']).read_bytes()).hexdigest())
+        self.assertRegex(r['file'], r'^현재고_\d{8}_\d{6}_\w{4}\.xlsx$')
+        self.assertTrue(r['query_started'] <= r['query_finished'] <= r['file_saved'])
+
+    def test_icon_button_failure(self):
+        self.open('prefilled')
+        code, out = self.go('button', human_query=True, t_wait=4)
+        self.assertEqual(code, 1, out)
+        self.assertIn('재고는 그대로입니다', out)
+        self.assertEqual(self.pressed(), [0, 0, 0])
+        self.assertEqual(self.log()['result'], '실패')
 
     PICK = {'human_query': True, 'check_column': '선택', 'check_on': '선택'}
 

@@ -31,7 +31,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File win\mes.ps1 check   엑셀.x
 powershell -NoProfile -ExecutionPolicy Bypass -File win\mes.ps1 compare 자동.xlsx 수동.xlsx
 ```
 
-설정은 `win/config.example.json`(모의 화면용)을 본떠 PC 안에만 만듭니다. 시험은 `tests/test_win.py`이고 엑셀 검사 6가지, 가짜 창 32가지가 통과했습니다(GitHub 윈도우 서버). 가짜 창은 현장 화면과 같은 구조로 만들었습니다.
+`win\get-stock.cmd`는 위 run을 두 번 눌러 한 번 실행하는 아이콘입니다. 설정은 `%LOCALAPPDATA%\mes-stock\mes.json`에서 읽습니다. 누른 것이 시작 확인이고, 실패해도 다시 하지 않습니다.
+
+저장이 끝나면 재고조사 관리자 화면의 "MES 새 재고 받기"가 저장 폴더의 새 파일과 `실행기록.jsonl`을 읽어 검토할 재고로 보여 줍니다. 도구는 서버 주소를 모르고, 인터넷으로 아무것도 보내지 않습니다. 재고는 관리자가 승인할 때 브라우저가 지금과 같은 방법으로 올립니다.
+
+설정은 `win/config.example.json`(모의 화면용)을 본떠 PC 안에만 만듭니다. 시험은 `tests/test_win.py`이고 엑셀 검사 6가지, 가짜 창 34가지가 통과했습니다(GitHub 윈도우 서버). 가짜 창은 현장 화면과 같은 구조로 만들었습니다.
 
 시험에서 찾아 고친 것: 저장 창에 이름만 바꿔 넣으면 창이 처음 이름으로 저장했습니다. 사람이 입력하는 것과 같은 방식으로 넣도록 바꿨습니다.
 
