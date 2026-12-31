@@ -1,0 +1,5 @@
+__pycache__/
+*.xlsx
+*.lock
+실행기록.jsonl
+config.json

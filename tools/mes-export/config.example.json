@@ -1,0 +1,20 @@
+{
+  "allowed_by_company": false,
+  "folder": "C:\\여기에\\회사에서\\허용한\\로컬폴더",
+  "window_title": "모의 재고 조회",
+  "login_title": "모의 로그인.*",
+  "query": {"kind": "button", "id": "btnQuery", "name": "조회"},
+  "export": {"kind": "button", "id": "btnExcel", "name": "엑셀"},
+  "rows": {"kind": "text", "id": "lblRows", "label": "건수", "pattern": "총 ([\\d,]+)건"},
+  "busy": {"kind": "text", "id": "lblBusy", "when": "visible"},
+  "stamp": {"kind": "text", "id": "lblStamp", "label": "조회 시각"},
+  "conditions": [
+    {"kind": "radio", "id": "rdoLot", "label": "LOT별 조회", "expect": true, "must_be_lot_mode": true},
+    {"kind": "edit", "id": "txtPart", "label": "품번 조건 비움", "expect": ""},
+    {"kind": "combo", "id": "cboPlace", "label": "창고 전체", "expect": "전체"}
+  ],
+  "save_dialog": {"title": "다른 이름으로 저장|Save As", "name_id": "1001", "save_id": "1", "timeout": 15},
+  "after_export": [{"title": "모의 알림", "text": "저장했습니다", "button": "확인"}],
+  "timeouts": {"start": 10, "query": 180, "settle": 2, "save": 120, "file_settle": 2},
+  "warehouses": []
+}

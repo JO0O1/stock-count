@@ -1,0 +1,168 @@
+"""윈도우 화면 읽기와 누르기 (pywinauto, UI Automation).
+
+안전 규칙
+- 좌표로 누르지 않음. 설정에 적은 컨트롤을 정확히 하나 찾았을 때만, 그 컨트롤의 누르기 기능으로 누름
+- 누르는 것은 조회, 엑셀, 저장 창의 저장, 미리 정한 알림 단추뿐
+- 조회 조건은 읽기만 하고 바꾸지 않음. 로그인하지 않음
+"""
+import re
+import time
+
+from flow import Stop
+
+FORBIDDEN = ('등록', '삭제', '수정', '확정', '저장', '취소', '전송', '승인', '병합', '분할', '발행')  # 조회·엑셀 단추 이름에 있으면 안 되는 말
+KINDS = {'text': 'Text', 'edit': 'Edit', 'combo': 'ComboBox', 'radio': 'RadioButton', 'check': 'CheckBox', 'button': 'Button'}
+
+
+def check_config(c):
+    """설정이 빠졌거나 위험하면 Stop"""
+    for k in ('window_title', 'query', 'export', 'rows', 'conditions', 'save_dialog'):
+        if not c.get(k):
+            raise Stop(f'설정에 {k} 칸이 없습니다.')
+    if not c.get('busy') and not c.get('stamp'):
+        raise Stop('설정에 조회 시작을 알 수 있는 칸(busy 또는 stamp)이 필요합니다.')
+    for k in ('query', 'export'):
+        name = c[k].get('name', '')
+        if not name:
+            raise Stop(f'설정의 {k}에 단추 이름이 필요합니다.')
+        word = name.replace('엑셀 저장', '').replace('엑셀저장', '') if k == 'export' else name
+        if any(w in word for w in FORBIDDEN):
+            raise Stop(f'설정의 {k} 단추 이름이 조회나 엑셀 내보내기가 아닙니다.')
+    if not any(x.get('must_be_lot_mode') for x in c['conditions']):
+        raise Stop('설정에 LOT별 조회를 확인하는 조건이 없습니다.')
+    return c
+
+
+class WindowsScreen:
+    def __init__(self, config):
+        self.c = check_config(config)
+        self.win = None
+
+    # ---------- 찾기
+    def attach(self):
+        from pywinauto import Desktop
+        self.desktop = Desktop(backend='uia')
+        login = self.c.get('login_title')
+        if login and self.desktop.windows(title_re=login, visible_only=True):
+            raise Stop('로그인 화면입니다. 직접 로그인한 뒤 다시 하세요.')
+        found = self.desktop.windows(title_re=self.c['window_title'], visible_only=True)
+        if len(found) != 1:
+            raise Stop('MES 현재고 창을 찾지 못했습니다.' if not found else 'MES 현재고 창이 두 개 이상입니다. 하나만 남기세요.')
+        self.win = found[0]
+        self.pid = self.win.process_id()
+        self.handle = self.win.handle
+        for k in ('query', 'export', 'rows'):
+            self._one(self.c[k])
+
+    def _match(self, root, spec):
+        out = []
+        for e in root.descendants(control_type=KINDS[spec['kind']]):
+            i = e.element_info
+            if 'id' in spec and i.automation_id != spec['id']:
+                continue
+            if 'name' in spec and (i.name or '').strip() != spec['name']:
+                continue
+            out.append(e)
+        return out
+
+    def _one(self, spec, root=None):
+        found = self._match(root or self.win, spec)
+        if len(found) != 1:
+            raise Stop('화면 구성이 설정과 다릅니다 (' + spec.get('label', spec.get('name', spec.get('id', '칸'))) + f' {len(found)}개).')
+        return found[0]
+
+    def _value(self, spec):
+        e = self._one(spec)
+        k = spec['kind']
+        if k == 'radio':
+            return bool(e.is_selected())
+        if k == 'check':
+            return e.get_toggle_state() == 1
+        if k == 'combo':
+            return (e.selected_text() or '').strip()
+        if k == 'edit':
+            return (e.get_value() or '').strip()
+        return (e.element_info.name or '').strip()
+
+    # ---------- 읽기
+    def problems(self):
+        out = []
+        for spec in self.c['conditions']:
+            want = spec['expect']
+            got = self._value(spec)
+            if got not in (want if isinstance(want, list) else [want]):
+                out.append(spec['label'])
+        return out
+
+    def _others(self):
+        """같은 프로그램의 다른 창 (알림, 저장 창). 프로그램 창 안쪽에 붙어 나오는 것도 봄"""
+        seen, out = {self.handle}, []
+        inner = self.win.children(control_type='Window')
+        for w in list(self.desktop.windows(process=self.pid, visible_only=True)) + list(inner):
+            if w.handle not in seen:
+                seen.add(w.handle)
+                out.append(w)
+        return out
+
+    def popup(self):
+        w = self._others()
+        return (w[0].window_text() or '이름 없는 창') if w else None
+
+    def state(self):
+        c = self.c
+        m = re.search(c['rows']['pattern'], self._value(c['rows']))
+        busy = False
+        if c.get('busy'):
+            # 조회 중에만 나타나는 글자나, 조회 중에는 눌리지 않는 단추로 판단
+            b = self._match(self.win, c['busy'])
+            busy = any(e.is_visible() for e in b) if c['busy'].get('when', 'visible') == 'visible' else not (b and b[0].is_enabled())
+        return {'busy': busy, 'rows': int(m.group(1).replace(',', '')) if m else None,
+                'stamp': self._value(c['stamp']) if c.get('stamp') else None}
+
+    # ---------- 누르기
+    @staticmethod
+    def _press(e):
+        if not e.is_enabled():
+            raise Stop('눌러야 할 단추가 꺼져 있습니다.')
+        try:
+            e.invoke()
+        except Exception as x:
+            raise Stop('단추를 안전하게 누를 수 없는 화면입니다. 수동으로 하세요.') from x
+
+    def query(self):
+        self._press(self._one(self.c['query']))
+
+    def export(self, path):
+        d = self.c['save_dialog']
+        self._press(self._one(self.c['export']))
+        end = time.monotonic() + d.get('timeout', 15)
+        while True:
+            w = self._others()
+            if len(w) == 1 and re.fullmatch(d['title'], w[0].window_text() or ''):
+                dlg = w[0]
+                break
+            if len(w) > 1 or (w and not re.fullmatch(d['title'], w[0].window_text() or '')):
+                raise Stop('저장 창이 아닌 다른 창이 나왔습니다.')
+            if time.monotonic() > end:
+                raise Stop('저장 창이 나오지 않았습니다.')
+            time.sleep(0.2)
+        edit = self._one({'kind': 'edit', 'label': '파일 이름 칸', 'id': d.get('name_id', '1001')}, dlg)
+        edit.set_edit_text(str(path))
+        if edit.get_value() != str(path):
+            raise Stop('저장할 파일 이름이 제대로 들어가지 않았습니다.')
+        self._press(self._one({'kind': 'button', 'label': '저장 단추', 'id': d.get('save_id', '1')}, dlg))
+        end = time.monotonic() + d.get('timeout', 15)
+        while any(w.handle == dlg.handle for w in self._others()):
+            # 덮어쓰기 확인 같은 창이 더 나오면 누르지 않고 멈춤
+            if dlg.children(control_type='Window') or time.monotonic() > end:
+                raise Stop('저장 창이 닫히지 않았습니다. 화면을 직접 확인하세요.')
+            time.sleep(0.2)
+
+    def after_export(self):
+        for w in self._others():
+            for rule in self.c.get('after_export', []):
+                text = ' '.join((e.element_info.name or '') for e in w.descendants(control_type='Text'))
+                if re.fullmatch(rule['title'], w.window_text() or '') and rule['text'] in text:
+                    self._press(self._one({'kind': 'button', 'name': rule['button']}, w))
+                    time.sleep(0.3)
+                    break
