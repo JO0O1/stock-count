@@ -81,6 +81,18 @@ class Windows(unittest.TestCase):
         self.assertNotIn('GCT', out.getvalue())
         self.assertNotIn('비밀값', out.getvalue())
 
+    def test_look_without_install(self):
+        self.open('filtered')
+        r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(HERE.parent / 'look.ps1'), '-Process', 'powershell', '-Title', '모의 재고'],
+                           capture_output=True, timeout=60)
+        out = r.stdout.decode('utf-8', 'replace')
+        print(out, r.stderr.decode('utf-8', 'replace')[:500])
+        for word in ('btnQuery', '[조회]', 'rdoLot', 'lblLot', 'powershell.exe'):
+            self.assertIn(word, out)
+        for word in ('GCT', '50000', '비밀값'):
+            self.assertNotIn(word, out)
+        self.assertFalse(Path(str(self.src) + '.danger').exists())
+
     def test_item_mode(self):
         self.stops('itemmode', 'LOT별 조회')
 
