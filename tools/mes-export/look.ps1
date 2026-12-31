@@ -3,7 +3,9 @@
 # 표와 목록 안, 입력된 값은 읽지 않음. 글자 칸은 화면 용어가 있을 때만 보이고 숫자와 영문은 #으로 가림
 param([Parameter(Mandatory = $true)][string]$Process, [string]$Title = '', [int]$Max = 1500, [int]$Seconds = 60)
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
+# 파워셸에서는 일반 윈도우 단추를 알아보는 부분이 저절로 켜지지 않아 직접 켬
+[Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([UIAutomationClientsideProviders.UIAutomationClientSideProviders].Assembly.GetName())
 $A = [Windows.Automation.AutomationElement]; $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
 $ids = @(Get-Process | Where-Object { $_.ProcessName -like $Process } | ForEach-Object { $_.Id })
 if (-not $ids) { Write-Output '프로그램이 켜져 있지 않습니다.'; exit 1 }
@@ -17,7 +19,8 @@ function Show($e, $depth) {
   try {
     $c = $e.Current; $type = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''
     $name = [string]$c.Name
-    if ($name) {
+    if ($name -and $c.ClassName -match 'EDIT|COMBO|LIST') { $name = '(값 가림)' }
+    elseif ($name) {
       if (@('Button', 'RadioButton', 'CheckBox', 'TabItem', 'MenuItem', 'SplitButton') -contains $type) { $name = $name -replace '\d', '#' }
       elseif (@('Text', 'Group', 'Pane', 'Custom', 'Header', 'HeaderItem') -contains $type -and $name -match $words) { $name = Mask $name }
       else { $name = "(가림 $($name.Length)자)" }
