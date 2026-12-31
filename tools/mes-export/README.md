@@ -76,7 +76,7 @@ python -m unittest tests.test_flow      모의 화면. 어느 PC에서나
 python -m unittest tests.test_windows   윈도우에서 가짜 창을 띄움
 ```
 
-### 시험 결과 (2026-12-31, 커밋 `c65fe22`)
+### 시험 결과 (2026-12-31, 커밋 `ba4ec22`)
 
 | 시험 | 결과 |
 |---|---|
