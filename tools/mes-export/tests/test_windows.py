@@ -87,7 +87,7 @@ class Windows(unittest.TestCase):
                            capture_output=True, timeout=60)
         out = r.stdout.decode('utf-8', 'replace')
         print(out, r.stderr.decode('utf-8', 'replace')[:500])
-        for word in ('[조회]', '[엑셀]', '[LOT별]', '총 #건', 'powershell.exe'):
+        for word in ('btnQuery', '[조회]', 'btnExcel', 'rdoLot', 'lblRows', '총 #건', 'RadioButton'):
             self.assertIn(word, out)
         for word in ('GCT', '50000', '비밀값'):
             self.assertNotIn(word, out)
