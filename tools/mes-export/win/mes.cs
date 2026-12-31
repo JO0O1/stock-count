@@ -195,10 +195,10 @@ class Screen {
     return o;
   }
 
-  // 전체 선택이 필요한 화면이면 줄 60개를 골고루 봐서 모두 켜졌는지. 필요 없으면 항상 true
-  public bool Picked() {
+  // 전체 선택이 필요한 화면이면 모두 켜졌는지. 기다릴 때는 줄 60개를 골고루, 누르기 직전에는 모든 줄을 봄. 필요 없으면 항상 true
+  public bool Picked(bool all = false) {
     if (string.IsNullOrEmpty(c.check_column)) return true;
-    var m = Marks(c.check_column, 60); return m != null && m.Count > 0 && m.All(x => x.Split('/')[0] == c.check_on);
+    var m = Marks(c.check_column, all ? int.MaxValue : 60); return m != null && m.Count > 0 && m.All(x => x.Split('/')[0] == c.check_on);
   }
 
   void Press(string id) {
@@ -383,7 +383,8 @@ public static class Mes {
       }
       }
       log["query_finished"] = Now(); log["screen_rows"] = last;
-      s.Conditions(); if (!s.Picked()) throw new Stop("전체 선택이 풀렸습니다.");
+      if (!s.Picked(true)) throw new Stop("선택되지 않은 줄이 있습니다.");
+      s.Conditions(); s.Calm(); if (s.Rows() != last) throw new Stop("저장하기 전에 MES 화면이 바뀌었습니다.");
       step("엑셀 저장");
       var name = "현재고_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N").Substring(0, 4) + ".xlsx";
       pending = Path.Combine(dir, "검사전_" + name);

@@ -134,7 +134,7 @@ class Screen(Base):
         self.open(mode, data)
         code, out = self.go(**change)
         self.assertEqual(code, 1, out)
-        self.assertIn(text, out)
+        self.assertTrue(any(x in out for x in ([text] if isinstance(text, str) else text)), out)
         self.assertEqual(self.pressed(), pressed)
         self.assertFalse(list(self.dir.glob('현재고_*')))
         self.assertFalse((self.dir / '실행중.lock').exists())
@@ -172,7 +172,7 @@ class Screen(Base):
         self.assertEqual(r['query_by'], '사람')
         self.assertLessEqual(r['query_started'], r['query_finished'])
 
-    PICK = {'human_query': True, 'check_column': '선택', 'check_on': '선택됨'}
+    PICK = {'human_query': True, 'check_column': '선택', 'check_on': '선택'}
 
     def test_human_waits_for_select_all(self):
         out = self.good('humanpick', find=0, t_wait=40, **self.PICK)
@@ -180,6 +180,10 @@ class Screen(Base):
 
     def test_human_without_select_all(self):
         self.stops('human', '보지 못했습니다', [0, 0, 0], t_wait=20, **self.PICK)
+
+    def test_human_one_row_not_selected(self):
+        """90줄 중 41번째 줄 하나만 빠짐"""
+        self.stops('humanpartly', ('선택되지 않은 줄', '보지 못했습니다'), [0, 0, 0], t_wait=25, **self.PICK)
 
     def test_human_reopens_old_screen(self):
         self.good('humanreopen', find=0, **self.HUMAN)

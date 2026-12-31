@@ -8,18 +8,18 @@ class Btn : Control {
   protected override AccessibleObject CreateAccessibilityInstance() { return new A(this); }
   class A : ControlAccessibleObject { Btn b; public A(Btn b) : base(b) { this.b = b; } public override AccessibleRole Role { get { return AccessibleRole.PushButton; } } public override string DefaultAction { get { return "Press"; } } public override void DoDefaultAction() { b.Hit(); } }
 }
-class Row : AccessibleObject { AccessibleObject up; Grid g; bool head; public Row(AccessibleObject up, Grid g, bool head) { this.up = up; this.g = g; this.head = head; }
+class Row : AccessibleObject { AccessibleObject up; Grid g; bool head, off; public Row(AccessibleObject up, Grid g, bool head, bool off) { this.up = up; this.g = g; this.head = head; this.off = off; }
   public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return AccessibleRole.Row; } } public override int GetChildCount() { return 3; }
-  public override AccessibleObject GetChild(int i) { return new Cell(this, head ? AccessibleRole.ColumnHeader : AccessibleRole.Cell, head ? new[] { "창고명", "선택", "LOT-NO" }[i] : "", i == 1 ? (g.Picked && (g.Rows > 0) ? "선택됨" : "선택안됨") : "비밀값 50000"); } }
+  public override AccessibleObject GetChild(int i) { return new Cell(this, head ? AccessibleRole.ColumnHeader : AccessibleRole.Cell, head ? new[] { "창고명", "선택", "LOT-NO" }[i] : "", i == 1 ? (g.Picked && !off ? "선택" : "선택안됨") : "비밀값 50000"); } }
 class Cell : AccessibleObject { AccessibleObject up; AccessibleRole r; string n, v; public Cell(AccessibleObject up, AccessibleRole r, string n, string v) { this.up = up; this.r = r; this.n = n; this.v = v; }
   public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return r; } } public override string Name { get { return n; } } public override string Value { get { return v; } set { } } }
 class Item : AccessibleObject { AccessibleObject up; AccessibleRole r; string n; Func<bool> on; public Item(AccessibleObject up, AccessibleRole r, string n, Func<bool> on) { this.up = up; this.r = r; this.n = n; this.on = on; }
   public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return r; } } public override string Name { get { return n; } } public override AccessibleStates State { get { return on != null && on() ? AccessibleStates.Checked : AccessibleStates.None; } } }
 class Grid : Control {
-  public int Rows; public bool Picked;
+  public int Rows; public bool Picked; public int Skip = -1;
   protected override AccessibleObject CreateAccessibilityInstance() { return new A(this); }
-  class A : ControlAccessibleObject { Grid g; Data d; public A(Grid g) : base(g) { this.g = g; d = new Data(this, g); } public override AccessibleRole Role { get { return AccessibleRole.Table; } } public override int GetChildCount() { return 2; } public override AccessibleObject GetChild(int i) { return i == 0 ? new Row(this, g, true) : (AccessibleObject)d; } }
-  class Data : AccessibleObject { A up; Grid g; public Data(A up, Grid g) { this.up = up; this.g = g; } public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return AccessibleRole.Client; } } public override int GetChildCount() { return g.Rows; } public override AccessibleObject GetChild(int i) { return new Row(this, g, false); } }
+  class A : ControlAccessibleObject { Grid g; Data d; public A(Grid g) : base(g) { this.g = g; d = new Data(this, g); } public override AccessibleRole Role { get { return AccessibleRole.Table; } } public override int GetChildCount() { return 2; } public override AccessibleObject GetChild(int i) { return i == 0 ? new Row(this, g, true, false) : (AccessibleObject)d; } }
+  class Data : AccessibleObject { A up; Grid g; public Data(A up, Grid g) { this.up = up; this.g = g; } public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return AccessibleRole.Client; } } public override int GetChildCount() { return g.Rows; } public override AccessibleObject GetChild(int i) { return new Row(this, g, false, i == g.Skip); } }
 }
 class Choice : Control {
   public int Pick = 1;
@@ -57,8 +57,8 @@ public class FakeMes : Form {
     };
     timer.Tick += delegate { step++;
       if (mode == "humanreopen" && step == 1) { ActiveMdiChild.Close(); open(); return; }
-      if (mode.StartsWith("human") && grid.Rows == 30 && step > 1) { timer.Stop(); grid.Picked = true; return; }
-      if (mode.StartsWith("human")) { if (mode != "humanpick") timer.Stop(); if (mode != "humanitem") pick.Pick = 1; grid.Rows = 30; return; }
+      if (mode.StartsWith("human") && grid.Rows == 30 && step > 1 || mode == "humanpartly" && grid.Rows == 90) { timer.Stop(); grid.Picked = true; if (mode == "humanpartly") grid.Skip = 40; return; }
+      if (mode.StartsWith("human")) { if (mode != "humanpick" && mode != "humanpartly") timer.Stop(); if (mode != "humanitem") pick.Pick = 1; grid.Rows = mode == "humanpartly" ? 90 : 30; return; }
       grid.Rows = Math.Min(30, step * 10); if (step >= 3) timer.Stop(); };
     xlsx.Click += delegate {
       File.AppendAllText(source + ".xlsx", "1");
