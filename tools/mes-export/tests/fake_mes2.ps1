@@ -66,6 +66,7 @@ public class FakeMes : Form {
       if (mode == "wrongdialog") { Say("다른 창", "다른 창"); return; }
       using (var d = new SaveFileDialog()) { d.Filter = "Excel|*.xlsx"; d.Title = "다른 이름으로 저장"; d.FileName = "재고";
         if (d.ShowDialog(this) != DialogResult.OK) return;
+        if (mode == "flicker") { File.Copy(source, d.FileName); for (int i = 0; i < 4; i++) { var w = new Form(); w.Text = "잠깐 창"; w.Size = new Size(300, 90); w.Show(this); var until = DateTime.Now.AddMilliseconds(350); while (DateTime.Now < until) { Application.DoEvents(); System.Threading.Thread.Sleep(20); } w.Close(); } return; }
         if (mode.StartsWith("progress")) { var w = new Form(); w.Text = mode == "progressother" ? "다른 진행" : "모의 내보내기"; w.Size = new Size(300, 90); w.Show(this); w.Refresh(); File.WriteAllText(d.FileName, "x"); var until = DateTime.Now.AddSeconds(mode == "progressstuck" ? 15 : 3); while (DateTime.Now < until) { Application.DoEvents(); System.Threading.Thread.Sleep(50); } w.Close(); File.Copy(source, d.FileName, true); return; }
         File.Copy(source, d.FileName); if (mode == "requery") grid.Rows = 31; if (mode == "asks") Say("파일을 열까요?", "모의 알림"); }
     };

@@ -151,8 +151,20 @@ class Screen {
   bool IsProgress(IntPtr h) { return saving && !string.IsNullOrEmpty(c.progress) && Win.Title(h) == c.progress && Win.GetWindow(h, 4) == top && Win.Class(h).StartsWith("WindowsForms10"); }
   public bool Writing() { return Win.Tops(pid).Any(IsProgress); }
   public void Saved() { saving = false; }
-  public List<IntPtr> Others() { return Win.Tops(pid).Where(h => h != top && !Win.Helper(h) && !IsProgress(h)).ToList(); }
-  public void Calm() { if (Others().Count > 0) throw new Stop("예상하지 못한 창이 있습니다. MES에서 직접 확인하세요."); }
+  // 0.7초 뒤에도 그대로 남아 있는 창만 셈. 떴다가 바로 닫히는 창은 닫히는 순간 제목이나 소유 창이 비어 보여 잘못 멈출 수 있음.
+  // 기다리는 동안에는 아무것도 누르지 않음
+  public List<IntPtr> Others() {
+    var a = Look(); if (a.Count == 0) return a;
+    Thread.Sleep(700); var b = Look(); return a.Where(b.Contains).ToList();
+  }
+  List<IntPtr> Look() { return Win.Tops(pid).Where(h => h != top && !Win.Helper(h) && !IsProgress(h)).ToList(); }
+  public void Calm() {
+    var w = Others(); if (w.Count == 0) return;
+    // 원인을 알 수 있게 창의 종류를 남김 (PC 안의 실행기록에만)
+    Seen = string.Join(" | ", w.Select(h => "제목=" + Win.Title(h) + " 종류=" + Win.Class(h) + " 본창소속=" + (Win.GetWindow(h, 4) == top)));
+    throw new Stop("예상하지 못한 창이 있습니다. MES에서 직접 확인하세요.");
+  }
+  public string Seen;
 
   public void Conditions(bool chosen = true) {
     Active();
@@ -369,7 +381,7 @@ public static class Mes {
   static void Run(Config c) {
     var dir = Folder(c.folder); var log = new Dictionary<string, object> { { "result", "실패" }, { "step", "준비" }, { "started", Now() } };
     Action<string> step = s => { log["step"] = s; Console.WriteLine(" - " + s); };
-    FileStream hold; string pending = null;
+    FileStream hold; string pending = null; Screen now_screen = null;
     try { hold = new FileStream(Path.Combine(dir, "실행중.lock"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose); }
     catch (IOException) { throw new Stop("이미 실행 중입니다."); }
     using (hold) try {
@@ -390,6 +402,7 @@ public static class Mes {
         Thread.Sleep(250);
       }
       }
+      now_screen = s;
       log["query_finished"] = Now(); log["screen_rows"] = last;
       if (!s.Picked(true)) throw new Stop("선택되지 않은 줄이 있습니다.");
       s.Conditions(); s.Calm(); if (s.Rows() != last) throw new Stop("저장하기 전에 MES 화면이 바뀌었습니다.");
@@ -413,7 +426,7 @@ public static class Mes {
       File.Move(pending, Path.Combine(dir, name)); pending = null;  // 같은 이름이 있으면 실패함
       log["result"] = "성공"; log["step"] = "끝"; log["file"] = name; log["lots"] = r.lots; log["warehouses"] = r.places; log["quantity"] = r.total;
       Console.WriteLine("\n성공했습니다. LOT " + r.lots.ToString("N0") + "개, 창고 " + r.places + "곳\n조회 시작: " + log["query_started"] + "\n조회 완료: " + log["query_finished"] + "\n파일 저장: " + log["file_saved"] + "\n파일: " + name);
-    } catch (Stop e) { log["reason"] = e.Message; throw; }
+    } catch (Stop e) { log["reason"] = e.Message; if (now_screen != null && now_screen.Seen != null) log["window"] = now_screen.Seen; throw; }
     catch (Exception e) { log["reason"] = "알 수 없는 오류 (" + e.GetType().Name + ")"; throw new Stop((string)log["reason"]); }
     finally {
       if (pending != null && File.Exists(pending)) {

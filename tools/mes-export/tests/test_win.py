@@ -246,6 +246,10 @@ class Screen(Base):
 
     def test_other_window_while_saving(self):
         self.stops('progressother', '예상하지 못한 창', [1, 1, 0], progress='모의 내보내기')
+        self.assertIn('제목=다른 진행', self.log()['window'])
+
+    def test_short_windows_after_saving(self):
+        self.good('flicker')
 
     def test_progress_window_never_closes(self):
         self.stops('progressstuck', '제시간', [1, 1, 0], progress='모의 내보내기')
