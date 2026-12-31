@@ -10,7 +10,7 @@ class Btn : Control {
 }
 class Row : AccessibleObject { AccessibleObject up; Grid g; bool head; public Row(AccessibleObject up, Grid g, bool head) { this.up = up; this.g = g; this.head = head; }
   public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return AccessibleRole.Row; } } public override int GetChildCount() { return 3; }
-  public override AccessibleObject GetChild(int i) { return new Cell(this, head ? AccessibleRole.ColumnHeader : AccessibleRole.Cell, head ? new[] { "창고명", "선택", "LOT-NO" }[i] : "", i == 1 ? (g.Picked ? "Y" : "N") : "비밀값 50000"); } }
+  public override AccessibleObject GetChild(int i) { return new Cell(this, head ? AccessibleRole.ColumnHeader : AccessibleRole.Cell, head ? new[] { "창고명", "선택", "LOT-NO" }[i] : "", i == 1 ? (g.Picked && (g.Rows > 0) ? "선택됨" : "선택안됨") : "비밀값 50000"); } }
 class Cell : AccessibleObject { AccessibleObject up; AccessibleRole r; string n, v; public Cell(AccessibleObject up, AccessibleRole r, string n, string v) { this.up = up; this.r = r; this.n = n; this.v = v; }
   public override AccessibleObject Parent { get { return up; } } public override AccessibleRole Role { get { return r; } } public override string Name { get { return n; } } public override string Value { get { return v; } set { } } }
 class Item : AccessibleObject { AccessibleObject up; AccessibleRole r; string n; Func<bool> on; public Item(AccessibleObject up, AccessibleRole r, string n, Func<bool> on) { this.up = up; this.r = r; this.n = n; this.on = on; }
@@ -57,7 +57,8 @@ public class FakeMes : Form {
     };
     timer.Tick += delegate { step++;
       if (mode == "humanreopen" && step == 1) { ActiveMdiChild.Close(); open(); return; }
-      if (mode.StartsWith("human")) { timer.Stop(); if (mode != "humanitem") pick.Pick = 1; grid.Rows = 30; return; }
+      if (mode.StartsWith("human") && grid.Rows == 30 && step > 1) { timer.Stop(); grid.Picked = true; return; }
+      if (mode.StartsWith("human")) { if (mode != "humanpick") timer.Stop(); if (mode != "humanitem") pick.Pick = 1; grid.Rows = 30; return; }
       grid.Rows = Math.Min(30, step * 10); if (step >= 3) timer.Stop(); };
     xlsx.Click += delegate {
       File.AppendAllText(source + ".xlsx", "1");

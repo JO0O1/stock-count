@@ -161,7 +161,7 @@ class Screen(Base):
     def test_marks_reads_only_the_check_column(self):
         self.open('prefilled')
         out = self.go('marks', t_wait=3)[1]
-        self.assertIn('9줄 표본: [N/0]x9', out)
+        self.assertIn('9줄 표본: [선택안됨/0]x9', out)
         self.assertNotIn('비밀값', out)
         self.assertEqual(self.pressed(), [0, 0, 0])
 
@@ -171,6 +171,15 @@ class Screen(Base):
         r = self.good('human', find=0, **self.HUMAN)
         self.assertEqual(r['query_by'], '사람')
         self.assertLessEqual(r['query_started'], r['query_finished'])
+
+    PICK = {'human_query': True, 'check_column': '선택', 'check_on': '선택됨'}
+
+    def test_human_waits_for_select_all(self):
+        out = self.good('humanpick', find=0, t_wait=40, **self.PICK)
+        self.assertEqual(out['screen_rows'], 30)
+
+    def test_human_without_select_all(self):
+        self.stops('human', '보지 못했습니다', [0, 0, 0], t_wait=20, **self.PICK)
 
     def test_human_reopens_old_screen(self):
         self.good('humanreopen', find=0, **self.HUMAN)

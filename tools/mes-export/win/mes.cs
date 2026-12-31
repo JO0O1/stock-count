@@ -93,7 +93,7 @@ static class Win {
 
 public class Config {
   public bool allowed_by_company, human_query;  // human_query: 조회는 사람이 하고 도구는 지켜본 뒤 엑셀만 누름
-  public string folder, process, title, screen, query, export, grid, save_title = "다른 이름으로 저장|Save As", check_column;
+  public string folder, process, title, screen, query, export, grid, save_title = "다른 이름으로 저장|Save As", check_column, check_on;  // 전체 선택 칸 이름과, 켜졌을 때 읽히는 글자
   public Dictionary<string, string> choice;   // 선택 칸 번호 -> 선택돼 있어야 할 항목 이름 (LOT별)
   public List<string> empty, uncheck;         // 비어 있어야 할 입력 칸, 꺼져 있어야 할 체크 칸
   public double t_query = 120, t_wait = 360, t_dialog = 15, t_save = 120, settle = 3;
@@ -107,6 +107,7 @@ public class Config {
     if (c.choice == null || !c.choice.Values.Any(v => v.Contains("LOT"))) throw new Stop("설정에 LOT별 조회를 확인하는 칸이 없습니다.");
     if (c.empty == null || c.empty.Count == 0 || c.uncheck == null) throw new Stop("설정에 조회 조건을 확인하는 칸이 없습니다.");
     if (Bad.IsMatch(c.query) || Bad.IsMatch(c.export) || c.query == c.export) throw new Stop("설정의 조회나 엑셀 단추 번호가 알맞지 않습니다.");
+    if (!string.IsNullOrEmpty(c.check_column) && (!c.human_query || string.IsNullOrEmpty(c.check_on))) throw new Stop("전체 선택이 필요한 화면은 사람이 조회하고 선택하는 방식(human_query, check_on)이어야 합니다.");
     if (c.settle < 1 || c.t_query <= 0 || c.t_dialog <= 0 || c.t_save <= 0) throw new Stop("설정의 시간이 알맞지 않습니다.");
     return c;
   }
@@ -192,6 +193,12 @@ class Screen {
       o.Add((v.Length <= 9 && Regex.IsMatch(v, "^[A-Za-z01?가-힣 ]*$") ? v : "(" + v.Length + "자)") + "/" + (Win.State(row, cell) & 0x30));
     }
     return o;
+  }
+
+  // 전체 선택이 필요한 화면이면 줄 60개를 골고루 봐서 모두 켜졌는지. 필요 없으면 항상 true
+  public bool Picked() {
+    if (string.IsNullOrEmpty(c.check_column)) return true;
+    var m = Marks(c.check_column, 60); return m != null && m.Count > 0 && m.All(x => x.Split('/')[0] == c.check_on);
   }
 
   void Press(string id) {
@@ -376,7 +383,7 @@ public static class Mes {
       }
       }
       log["query_finished"] = Now(); log["screen_rows"] = last;
-      s.Conditions();
+      s.Conditions(); if (!s.Picked()) throw new Stop("전체 선택이 풀렸습니다.");
       step("엑셀 저장");
       var name = "현재고_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N").Substring(0, 4) + ".xlsx";
       pending = Path.Combine(dir, "검사전_" + name);
@@ -421,7 +428,8 @@ public static class Mes {
         else if (n != null) {
           s.Conditions();
           if (n != last) { last = n.Value; since = now; say("조회 완료 기다리기"); }
-          else if (now - since >= c.settle) { log["query_by"] = "사람"; rows = last; return s; }
+          else if (!s.Picked()) { since = t.Elapsed.TotalSeconds; say("전체 선택을 기다리기"); }
+          else if (t.Elapsed.TotalSeconds - since >= c.settle) { log["query_by"] = "사람"; rows = last; return s; }
         }
       } catch (Exception e) {
         // 화면을 여닫거나 사람이 누르는 동안에는 잠깐 못 읽을 수 있음. 이때는 아무것도 누르지 않음
