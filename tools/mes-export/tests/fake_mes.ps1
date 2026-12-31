@@ -17,8 +17,8 @@ public class FakeMes : Form {
     rows = Add(new Label(), "lblRows", "총 5건", 10, 45, 150); busy = Add(new Label(), "lblBusy", "조회 중입니다", 170, 45, 150); busy.Visible = false; stamp = Add(new Label(), "lblStamp", "A", 330, 45, 150);
     grid = new DataGridView(); grid.Name = "grid"; grid.SetBounds(10, 80, 740, 330); grid.Columns.Add("a", "PART-NO"); grid.Rows.Add("비밀값"); Controls.Add(grid);
     danger.Click += delegate { File.WriteAllText(source + ".danger", "x"); };
-    query.Click += delegate { if (mode == "ignored") return; busy.Visible = true; rows.Text = ""; timer.Interval = mode == "slow" ? 60000 : 1200; timer.Start(); };
-    timer.Tick += delegate { timer.Stop(); busy.Visible = false; stamp.Text = "B" + (++n); rows.Text = "총 30건"; if (mode == "alert") MessageBox.Show(this, "모의 오류", "모의 오류"); };
+    query.Click += delegate { if (mode == "ignored") return; if (mode == "stamponly") { stamp.Text = "B"; return; } busy.Visible = true; rows.Text = ""; timer.Interval = mode == "slow" ? 60000 : 1200; timer.Start(); };
+    timer.Tick += delegate { timer.Stop(); busy.Visible = false; if (mode == "failed") { rows.Text = "총 5건"; return; } stamp.Text = "B" + (++n); rows.Text = "총 30건"; if (mode == "alert") MessageBox.Show(this, "모의 오류", "모의 오류"); };
     excel.Click += delegate {
       using (var d = new SaveFileDialog()) { d.Filter = "Excel|*.xlsx"; d.Title = "다른 이름으로 저장";
         if (mode == "wrongdialog") { MessageBox.Show(this, "다른 창", "다른 창"); return; }

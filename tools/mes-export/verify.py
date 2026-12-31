@@ -56,6 +56,7 @@ def _check(wb, expect_rows, warehouses):
     ix = {n: names.index(n) for n in REQUIRED}
     lots, places, bad = Counter(), Counter(), Counter()
     total = 0
+    sums = []
     data = [r for r in rows[head + 1:]]
     for n, r in enumerate(data):
         part, lot = _text(r[ix['PART-NO']]), _text(r[ix['LOT-NO']]).upper()
@@ -63,6 +64,10 @@ def _check(wb, expect_rows, warehouses):
             # 맨 아래 합계 줄과 빈 줄만 넘김. 가운데에 있으면 줄이 깨진 것으로 봄
             if any(_text(x[ix['LOT-NO']]) for x in data[n + 1:]):
                 bad['품번과 LOT이 모두 빈 줄'] += 1
+            elif any(_text(c) for i, c in enumerate(r) if i != ix['수량']):
+                bad['품번과 LOT 없이 다른 값만 있는 줄'] += 1
+            elif _text(r[ix['수량']]):
+                sums.append(r[ix['수량']])
             continue
         if not part:
             bad['품번이 빈 줄'] += 1
@@ -80,6 +85,9 @@ def _check(wb, expect_rows, warehouses):
             bad['창고가 빈 줄'] += 1
         lots[lot] += 1
         places[_text(r[ix['창고명']])] += 1
+    # 합계 줄은 하나만, 합계 수식이거나 실제 합계와 같은 숫자일 때만 인정
+    if len(sums) > 1 or any(not (re.match(r'=(SUBTOTAL|SUM)\(', s, re.I) if isinstance(s, str) else abs(s - total) < 0.01) for s in sums):
+        bad['합계가 맞지 않는 줄'] += len(sums)
     if not lots:
         raise BadFile('재고 줄이 없습니다.')
     dup = sum(1 for c in lots.values() if c > 1)

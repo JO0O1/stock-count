@@ -45,14 +45,14 @@ class Windows(unittest.TestCase):
             time.sleep(0.3)
         time.sleep(0.5)
 
-    def go(self):
+    def go(self, **change):
         from windows_screen import WindowsScreen
-        return run(WindowsScreen(CONFIG), self.dir, timeouts=FAST, env={})
+        return run(WindowsScreen({**CONFIG, **change}), self.dir, timeouts=FAST, env={})
 
-    def stops(self, mode, text, data=None):
+    def stops(self, mode, text, data=None, **change):
         self.open(mode, data)
         with self.assertRaises((Stop, BadFile)) as c:
-            self.go()
+            self.go(**change)
         self.assertIn(text, str(c.exception))
         self.assertFalse(list(self.dir.glob('현재고_*.xlsx')))
         self.assertFalse(Path(str(self.src) + '.danger').exists())
@@ -74,6 +74,7 @@ class Windows(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             mes_export.look(CONFIG)
+        self.assertIn('powershell.exe', out.getvalue().lower())
         self.assertIn('btnQuery', out.getvalue())
         self.assertNotIn('50000', out.getvalue())
         self.assertNotIn('비밀값', out.getvalue())
@@ -89,6 +90,15 @@ class Windows(unittest.TestCase):
 
     def test_login(self):
         self.stops('login', '로그인')
+
+    def test_other_program_with_same_title(self):
+        self.stops('good', '다른 프로그램', process='mes.exe')
+
+    def test_only_time_changes(self):
+        self.stops('stamponly', '시작됐는지')
+
+    def test_failed_query_leaves_old_rows(self):
+        self.stops('failed', '제시간')
 
     def test_query_ignored(self):
         self.stops('ignored', '시작됐는지')

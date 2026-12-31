@@ -2,6 +2,7 @@
   "allowed_by_company": false,
   "folder": "C:\\여기에\\회사에서\\허용한\\로컬폴더",
   "window_title": "모의 재고 조회",
+  "process": "powershell.exe",
   "login_title": "모의 로그인.*",
   "query": {"kind": "button", "id": "btnQuery", "name": "조회"},
   "export": {"kind": "button", "id": "btnExcel", "name": "엑셀"},

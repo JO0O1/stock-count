@@ -100,6 +100,12 @@ class Screens(Base):
     def test_query_ignored_does_not_save_old_screen(self):
         self.stops('시작됐는지', ['query'], ignored=True)
 
+    def test_time_change_alone_is_not_finished(self):
+        self.stops('시작됐는지', ['query'], stamp_only=True)
+
+    def test_failed_query_does_not_save_old_rows(self):
+        self.stops('제시간', ['query'], query_failed=True)
+
     def test_query_timeout(self):
         self.stops('제시간', ['query'], query_time=9999)
 
@@ -130,6 +136,22 @@ class Files(Base):
         with self.assertRaises(BadFile) as c:
             verify(write(self.dir / 'a.xlsx', **kw))
         self.assertIn(text, str(c.exception))
+
+    def tail(self, **cells):
+        return rows() + [[cells.get(h) for h in HEAD]]
+
+    def test_row_without_part_and_lot(self):
+        self.bad('다른 값만 있는 줄', data=self.tail(수량=5, 창고명='시험 창고 0'))
+        self.bad('다른 값만 있는 줄', data=self.tail(창고명='시험 창고 0'))
+        self.bad('합계가 맞지 않는', data=self.tail(수량=5), total=False)
+        self.bad('합계가 맞지 않는', data=self.tail(수량='=A1'), total=False)
+        good = sum(r[HEAD.index('수량')] for r in rows())
+        self.assertEqual(verify(write(self.dir / 'b.xlsx', self.tail(수량=good), total=False))['lots'], 30)
+
+    def test_config_needs_busy_and_process(self):
+        for k in ('busy', 'process'):
+            with self.assertRaises(Stop):
+                check_config({x: v for x, v in EXAMPLE.items() if x != k})
 
     def one(self, col, value):
         d = rows()

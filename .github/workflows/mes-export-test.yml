@@ -17,10 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         tests:
-          - test_good test_item_mode test_slow
-          - test_good_without_alert test_filtered test_wrong_dialog
+          - test_good test_item_mode test_slow test_other_program_with_same_title
+          - test_good_without_alert test_filtered test_wrong_dialog test_only_time_changes
           - test_look_hides_values test_renamed_button test_alert test_login
-          - test_bad_file test_two_windows test_query_ignored
+          - test_failed_query_leaves_old_rows test_bad_file test_two_windows test_query_ignored
     defaults:
       run:
         working-directory: tools/mes-export

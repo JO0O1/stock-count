@@ -126,17 +126,18 @@ def run(screen, folder, *, timeouts=None, warehouses=None, clock=Clock, env=None
             log['query_started'] = clock.now().isoformat(timespec='seconds')
             screen.query()
 
-            # 조회가 정말 시작됐는지 먼저 봄. 못 보면 예전 화면을 저장할 수 있으므로 멈춤
+            # "조회 중" 표시를 직접 본 뒤에만 다음으로 감. 조회 시각만 바뀐 것은 끝났다는 증거가 아니어서 인정하지 않음
             def began():
-                s = screen.state()
-                return s['busy'] or (s['stamp'] is not None and s['stamp'] != before['stamp'])
+                return screen.state()['busy']
             wait(began, t['start'], '조회가 시작됐는지 확인하지 못했습니다.')
             step('조회 완료 기다리기')
             last = {'rows': None, 'since': None, 'stamp': None}
 
             def settled():
                 s = screen.state()
-                if s['busy'] or s['rows'] is None:
+                # 조회 시각 칸이 있는데 그대로면 조회가 실패해 예전 결과가 남은 것일 수 있음
+                same = s['stamp'] is not None and s['stamp'] == before['stamp']
+                if s['busy'] or s['rows'] is None or same:
                     last.update(rows=None, since=None)
                     return False
                 if s['rows'] != last['rows'] or s['stamp'] != last['stamp']:

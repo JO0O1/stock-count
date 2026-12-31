@@ -17,11 +17,11 @@ KINDS = {'text': 'Text', 'edit': 'Edit', 'combo': 'ComboBox', 'radio': 'RadioBut
 
 def check_config(c):
     """설정이 빠졌거나 위험하면 Stop"""
-    for k in ('window_title', 'query', 'export', 'rows', 'conditions', 'save_dialog'):
+    for k in ('window_title', 'process', 'query', 'export', 'rows', 'conditions', 'save_dialog'):
         if not c.get(k):
             raise Stop(f'설정에 {k} 칸이 없습니다.')
-    if not c.get('busy') and not c.get('stamp'):
-        raise Stop('설정에 조회 시작을 알 수 있는 칸(busy 또는 stamp)이 필요합니다.')
+    if not c.get('busy'):
+        raise Stop('설정에 조회 중인지 알 수 있는 칸(busy)이 필요합니다. 조회 시각(stamp)만으로는 끝난 것을 알 수 없습니다.')
     for k in ('query', 'export'):
         name = c[k].get('name', '')
         if not name:
@@ -32,6 +32,28 @@ def check_config(c):
     if not any(x.get('must_be_lot_mode') for x in c['conditions']):
         raise Stop('설정에 LOT별 조회를 확인하는 조건이 없습니다.')
     return c
+
+
+def process_name(pid):
+    """창을 띄운 프로그램의 파일 이름. 경로는 돌려주지 않음"""
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL('kernel32', use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    h = k.OpenProcess(0x1000, False, pid)  # 이름만 볼 수 있는 가장 낮은 권한
+    if not h:
+        raise Stop('창을 띄운 프로그램을 확인하지 못했습니다.')
+    try:
+        buf = ctypes.create_unicode_buffer(32768)
+        n = wintypes.DWORD(len(buf))
+        if not k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            raise Stop('창을 띄운 프로그램을 확인하지 못했습니다.')
+        return buf.value.rsplit('\\', 1)[-1]
+    finally:
+        k.CloseHandle(h)
 
 
 class WindowsScreen:
@@ -51,6 +73,8 @@ class WindowsScreen:
             raise Stop('MES 현재고 창을 찾지 못했습니다.' if not found else 'MES 현재고 창이 두 개 이상입니다. 하나만 남기세요.')
         self.win = found[0]
         self.pid = self.win.process_id()
+        if process_name(self.pid).lower() != self.c['process'].lower():
+            raise Stop('제목은 같지만 MES가 아닌 다른 프로그램의 창입니다.')
         self.handle = self.win.handle
         for k in ('query', 'export', 'rows'):
             self._one(self.c[k])

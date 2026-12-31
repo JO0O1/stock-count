@@ -77,6 +77,10 @@ class FakeScreen:
         dt = self.clock.tick() - self.asked
         if o.get('ignored'):
             return {'busy': False, 'rows': 5, 'stamp': 'A'}
+        if o.get('stamp_only'):  # 조회 시각만 먼저 바뀌고 예전 건수가 남은 화면
+            return {'busy': False, 'rows': 5, 'stamp': 'B'}
+        if o.get('query_failed') and dt >= 3:  # 조회 중 표시는 꺼졌는데 예전 결과가 그대로인 화면
+            return {'busy': False, 'rows': 5, 'stamp': 'A'}
         if dt < o.get('query_time', 3):
             return {'busy': True, 'rows': None, 'stamp': 'A'}
         n = o.get('screen_rows', 30)

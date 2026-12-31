@@ -24,9 +24,11 @@ def load(path):
 def look(config):
     """설정을 만들 때 쓰는 창 구성 목록. 표 안의 재고와 입력된 값은 보이지 않게 함"""
     from pywinauto import Desktop
+    from windows_screen import process_name
     wins = Desktop(backend='uia').windows(title_re=config['window_title'], visible_only=True)
     if len(wins) != 1:
         raise Stop(f'창이 {len(wins)}개입니다. 하나만 열어 두세요.')
+    print(f'프로그램(process) = {process_name(wins[0].process_id())!r}')
     show = {'Button', 'RadioButton', 'CheckBox', 'ComboBox', 'Edit', 'Text', 'Table', 'DataGrid', 'Window', 'TabItem'}
     hide = {'Edit', 'ComboBox', 'Table', 'DataGrid'}
 
