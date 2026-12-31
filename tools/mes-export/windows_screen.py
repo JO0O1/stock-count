@@ -96,18 +96,32 @@ class WindowsScreen:
         return out
 
     def _others(self):
-        """같은 프로그램의 다른 창 (알림, 저장 창). 프로그램 창 안쪽에 붙어 나오는 것도 봄"""
-        seen, out = {self.handle}, []
-        inner = self.win.children(control_type='Window')
-        for w in list(self.desktop.windows(process=self.pid, visible_only=True)) + list(inner):
-            if w.handle not in seen:
-                seen.add(w.handle)
-                out.append(w)
+        """같은 프로그램의 다른 창 (알림, 저장 창)의 핸들. 창이 떠 있는 동안에도 막히지 않게 윈도우 기본 기능으로 찾음"""
+        import win32con
+        import win32gui
+        import win32process
+        out = []
+
+        def each(h, _):
+            if h == self.handle or not win32gui.IsWindowVisible(h) or win32process.GetWindowThreadProcessId(h)[1] != self.pid:
+                return
+            tool = win32gui.GetWindowLong(h, win32con.GWL_EXSTYLE) & (win32con.WS_EX_TOOLWINDOW | win32con.WS_EX_NOACTIVATE)
+            if win32gui.GetWindowText(h) or not tool:  # 말풍선, 펼친 목록 같은 보조 창은 뺌
+                out.append(h)
+        win32gui.EnumWindows(each, None)
         return out
+
+    @staticmethod
+    def _title(h):
+        import win32gui
+        return win32gui.GetWindowText(h)
+
+    def _wrap(self, h):
+        return self.desktop.window(handle=h).wrapper_object()
 
     def popup(self):
         w = self._others()
-        return (w[0].window_text() or '이름 없는 창') if w else None
+        return (self._title(w[0]) or '이름 없는 창') if w else None
 
     def state(self):
         c = self.c
@@ -123,9 +137,17 @@ class WindowsScreen:
     # ---------- 누르기
     @staticmethod
     def _press(e):
-        """단추를 한 번 누름. 창을 여는 단추는 그 창이 닫힐 때까지 돌아오지 않으므로 따로 실행하고 기다리지 않음"""
+        """단추를 한 번 누름. 좌표를 쓰지 않음.
+
+        일반 단추에는 윈도우의 클릭 신호를 보내고 기다리지 않음. UIA의 Invoke는 단추가 연 창이 닫힐 때까지
+        돌아오지 않고 그동안 화면도 읽을 수 없어서, 일반 단추가 아닐 때만 따로 실행함."""
         if not e.is_enabled():
             raise Stop('눌러야 할 단추가 꺼져 있습니다.')
+        if e.handle and 'BUTTON' in (e.element_info.class_name or '').upper():
+            import win32con
+            import win32gui
+            win32gui.PostMessage(e.handle, win32con.BM_CLICK, 0, 0)
+            return
         failed = []
 
         def go():
@@ -148,31 +170,35 @@ class WindowsScreen:
         end = time.monotonic() + d.get('timeout', 15)
         while True:
             w = self._others()
-            if len(w) == 1 and re.fullmatch(d['title'], w[0].window_text() or ''):
-                dlg = w[0]
+            if len(w) == 1 and re.fullmatch(d['title'], self._title(w[0])):
                 break
-            if len(w) > 1 or (w and not re.fullmatch(d['title'], w[0].window_text() or '')):
+            if w:
                 raise Stop('저장 창이 아닌 다른 창이 나왔습니다.')
             if time.monotonic() > end:
                 raise Stop('저장 창이 나오지 않았습니다.')
             time.sleep(0.2)
+        dlg = self._wrap(w[0])
         edit = self._one({'kind': 'edit', 'label': '파일 이름 칸', 'id': d.get('name_id', '1001')}, dlg)
         edit.set_edit_text(str(path))
         if edit.get_value() != str(path):
             raise Stop('저장할 파일 이름이 제대로 들어가지 않았습니다.')
         self._press(self._one({'kind': 'button', 'label': '저장 단추', 'id': d.get('save_id', '1')}, dlg))
         end = time.monotonic() + d.get('timeout', 15)
-        while any(w.handle == dlg.handle for w in self._others()):
+        while w[0] in (now := self._others()):
             # 덮어쓰기 확인 같은 창이 더 나오면 누르지 않고 멈춤
-            if dlg.children(control_type='Window') or time.monotonic() > end:
+            if len(now) > 1 or time.monotonic() > end:
                 raise Stop('저장 창이 닫히지 않았습니다. 화면을 직접 확인하세요.')
             time.sleep(0.2)
 
     def after_export(self):
-        for w in self._others():
+        for h in self._others():
+            title = self._title(h)
+            if not any(re.fullmatch(x['title'], title) for x in self.c.get('after_export', [])):
+                continue
+            w = self._wrap(h)
             for rule in self.c.get('after_export', []):
                 text = ' '.join((e.element_info.name or '') for e in w.descendants(control_type='Text'))
-                if re.fullmatch(rule['title'], w.window_text() or '') and rule['text'] in text:
+                if re.fullmatch(rule['title'], title) and rule['text'] in text:
                     self._press(self._one({'kind': 'button', 'name': rule['button']}, w))
                     time.sleep(0.3)
                     break
